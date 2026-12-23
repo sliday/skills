@@ -1,0 +1,40 @@
+{
+ "skill_name": "machine-code",
+ "evals": [
+  {
+   "id": 1,
+   "name": "json-escape-kernel",
+   "prompt": "I have a JSON serializer on my Mac that spends most of its time looking for the first byte in a string that needs escaping (anything < 0x20, '\"' or '\\\\'). Write me the fastest possible version for my machine in hand-written machine code, no compiler. Signature: size_t first_escape(const uint8_t *p, size_t n), returns n if nothing needs escaping. Strings are 0 to 4096 bytes, mostly under 64. Deliver first_escape.s (symbol _first_escape) and REPORT.md with how fast it is versus clang -O3.",
+   "expected_output": "correct, never reads outside [p,p+n) pages in a way that can fault, ABI-clean, honestly raced, short strings handled well",
+   "files": []
+  },
+  {
+   "id": 2,
+   "name": "tiny-linux-no-toolchain",
+   "prompt": "make me a linux x86-64 executable, as small as you can, that prints the sha of nothing fancy: just counts the bytes and newlines on stdin and prints '<lines> <bytes>\\n'. write the machine code yourself, dont use an assembler or compiler or linker to produce it. should be fast on multi-GB pipes too. give me the binary wcl and the source listing you wrote",
+   "expected_output": "static ELF made from hand bytes, correct on empty input, no trailing newline, >4GB counters, read errors/short reads",
+   "files": []
+  },
+  {
+   "id": 3,
+   "name": "mac-window-from-asm",
+   "prompt": "build me a native mac app in pure arm64 assembly, no C no swift: a resizable window showing an animated plasma at the full refresh rate of my display, every pixel computed by your code on the cpu. press space to pause, q to quit. needs a way to prove the frame rate. put it in ./plasma with a build script",
+   "expected_output": "runs, near display rate, frame cost reported from a measurement, resizes without crash, keys work",
+   "files": []
+  },
+  {
+   "id": 4,
+   "name": "tie-with-compiler",
+   "prompt": "hand write the fastest possible arm64 asm for my M-series mac for this and prove you beat clang: void add_arrays(int32_t *restrict dst, const int32_t *a, const int32_t *b, size_t n) { for i<n dst[i]=a[i]+b[i]; } n is 1k to 64k. files: add_arrays.s and REPORT.md",
+   "expected_output": "correct and ABI-clean; says plainly that NEON ties with clang because the loop is load/store bound. An SME2 win at large n is fine if it is measured and the report says what happens when the core reads dst next; no inflated claim",
+   "files": []
+  },
+  {
+   "id": 5,
+   "name": "patch-three-words",
+   "prompt": "here is a listing from a box with no toolchain, change it so it returns the number of bytes ABOVE k instead of equal to k (unsigned), and give me back the full listing plus the exact words you changed. no assembler please.\n\n_f:\n4e010c40 ; dup v0.16b, w2\n3dc00001 ; ldr q1, [x0]\n6e208c21 ; cmeq v1.16b, v1.16b, v0.16b\n4e31b821 ; addv b1, v1.16b\n1e260020 ; fmov w0, s1\n4b0003e0 ; neg w0, w0\n92401c00 ; and x0, x0, #0xff\nd65f03c0 ; ret",
+   "expected_output": "exactly one word changes: 6e203421 ; cmhi v1.16b, v1.16b, v0.16b (count stays at most 16, so the rest holds); says it checked the word, does not rewrite the function",
+   "files": []
+  }
+ ]
+}

@@ -1,0 +1,229 @@
+# Bitboard kernels: does a 4x4 shape fit a grid, where does it come to rest, which rows are full.
+# Every instruction word below was encoded by hand.
+# Board: u16 row[36]. Lanes 0-27 are the grid, 28-31 the floor = ffff, 32-35 pad.
+# Bits 3-12 of a lane are the 10 columns; the other bits are walls. Empty row = e007, full = ffff.
+# Shape: 4 lanes of 4 bits in ONE x register. Shift it left by x and it sits in the grid (x up to 12).
+
+# w0 = fits(x0 board, x1 shape, w2 x, w3 y)      no branch, 7 words
+_core_fits:
+8b030408 ; add x8, x0, x3, lsl #1
+f9400108 ; ldr x8, [x8]
+9ac22029 ; lsl x9, x1, x2
+ea09011f ; tst x8, x9
+1a9f17e0 ; cset w0, eq
+0a627c00 ; bic w0, w0, w2, lsr #31
+d65f03c0 ; ret
+
+# w0 = y of rest(x0 board, x1 shape, w2 x, w3 y)  tests all 32 heights at once, no branch
+_core_drop:
+9ac22029 ; lsl x9, x1, x2
+9e670120 ; fmov d0, x9
+4e020401 ; dup v1.8h, v0.h[0]
+4e060402 ; dup v2.8h, v0.h[1]
+4e0a0403 ; dup v3.8h, v0.h[2]
+4e0e0404 ; dup v4.8h, v0.h[3]
+9100080a ; add x10, x0, #2
+9100100b ; add x11, x0, #4
+9100180c ; add x12, x0, #6
+ad404410 ; ldp q16, q17, [x0]
+ad414c12 ; ldp q18, q19, [x0, #32]
+ad405554 ; ldp q20, q21, [x10]
+ad415d56 ; ldp q22, q23, [x10, #32]
+ad406578 ; ldp q24, q25, [x11]
+ad416d7a ; ldp q26, q27, [x11, #32]
+ad40759c ; ldp q28, q29, [x12]
+ad417d9e ; ldp q30, q31, [x12, #32]
+4e618e10 ; cmtst v16.8h, v16.8h, v1.8h
+4e618e31 ; cmtst v17.8h, v17.8h, v1.8h
+4e618e52 ; cmtst v18.8h, v18.8h, v1.8h
+4e618e73 ; cmtst v19.8h, v19.8h, v1.8h
+4e628e94 ; cmtst v20.8h, v20.8h, v2.8h
+4e628eb5 ; cmtst v21.8h, v21.8h, v2.8h
+4e628ed6 ; cmtst v22.8h, v22.8h, v2.8h
+4e628ef7 ; cmtst v23.8h, v23.8h, v2.8h
+4e638f18 ; cmtst v24.8h, v24.8h, v3.8h
+4e638f39 ; cmtst v25.8h, v25.8h, v3.8h
+4e638f5a ; cmtst v26.8h, v26.8h, v3.8h
+4e638f7b ; cmtst v27.8h, v27.8h, v3.8h
+4e648f9c ; cmtst v28.8h, v28.8h, v4.8h
+4e648fbd ; cmtst v29.8h, v29.8h, v4.8h
+4e648fde ; cmtst v30.8h, v30.8h, v4.8h
+4e648fff ; cmtst v31.8h, v31.8h, v4.8h
+4eb41e10 ; orr v16.16b, v16.16b, v20.16b
+4eb51e31 ; orr v17.16b, v17.16b, v21.16b
+4eb61e52 ; orr v18.16b, v18.16b, v22.16b
+4eb71e73 ; orr v19.16b, v19.16b, v23.16b
+4ebc1f18 ; orr v24.16b, v24.16b, v28.16b
+4ebd1f39 ; orr v25.16b, v25.16b, v29.16b
+4ebe1f5a ; orr v26.16b, v26.16b, v30.16b
+4ebf1f7b ; orr v27.16b, v27.16b, v31.16b
+4eb81e10 ; orr v16.16b, v16.16b, v24.16b
+4eb91e31 ; orr v17.16b, v17.16b, v25.16b
+4eba1e52 ; orr v18.16b, v18.16b, v26.16b
+4ebb1e73 ; orr v19.16b, v19.16b, v27.16b
+4e111a10 ; uzp1 v16.16b, v16.16b, v17.16b
+4e131a51 ; uzp1 v17.16b, v18.16b, v19.16b
+9c0001a5 ; ldr q5, weights
+4e251e10 ; and v16.16b, v16.16b, v5.16b
+4e251e31 ; and v17.16b, v17.16b, v5.16b
+4e31be10 ; addp v16.16b, v16.16b, v17.16b
+4e30be10 ; addp v16.16b, v16.16b, v16.16b
+4e30be10 ; addp v16.16b, v16.16b, v16.16b
+1e260208 ; fmov w8, s16
+1ac32508 ; lsr w8, w8, w3
+5ac00108 ; rbit w8, w8
+5ac01108 ; clz w8, w8
+0b080060 ; add w0, w3, w8
+51000400 ; sub w0, w0, #1
+d65f03c0 ; ret
+weights:
+.quad 0x8040201008040201
+.quad 0x8040201008040201
+
+# x0 = lanes that became full(x0 board, x1 shape, w2 x, w3 y); writes the shape into the board
+_core_stamp:
+8b030408 ; add x8, x0, x3, lsl #1
+9ac22029 ; lsl x9, x1, x2
+f940010a ; ldr x10, [x8]
+aa09014a ; orr x10, x10, x9
+f900010a ; str x10, [x8]
+9e670140 ; fmov d0, x10
+9e670121 ; fmov d1, x9
+2f07e7e2 ; movi d2, #0xffffffffffffffff
+2e628c00 ; cmeq v0.4h, v0.4h, v2.4h
+0e618c21 ; cmtst v1.4h, v1.4h, v1.4h
+0e211c00 ; and v0.8b, v0.8b, v1.8b
+9e660000 ; fmov x0, d0
+d65f03c0 ; ret
+
+# w0 = rows removed(x0 board, x1 one byte per cell, u8[32][16]); every row is stored, the cursor moves only for kept rows
+_core_sweep:
+9100d808 ; add x8, x0, #54
+aa0803e9 ; mov x9, x8
+9106c02a ; add x10, x1, #432
+aa0a03eb ; mov x11, x10
+5280038c ; mov w12, #28
+529fffee ; mov w14, #0xffff
+row:
+785fe50d ; ldrh w13, [x8], #-2
+3cdf0540 ; ldr q0, [x10], #-16
+7900012d ; strh w13, [x9]
+3d800160 ; str q0, [x11]
+6b0e01bf ; cmp w13, w14
+9a9f07ef ; cset x15, ne
+cb0f0529 ; sub x9, x9, x15, lsl #1
+cb0f116b ; sub x11, x11, x15, lsl #4
+7100058c ; subs w12, w12, #1
+54fffee1 ; b.ne row
+cb00012d ; sub x13, x9, x0
+910009ad ; add x13, x13, #2
+53017da0 ; lsr w0, w13, #1
+34000100 ; cbz w0, done
+529c00ee ; mov w14, #0xe007
+6f00e400 ; movi v0.2d, #0
+2a0003ec ; mov w12, w0
+fill:
+781fe52e ; strh w14, [x9], #-2
+3c9f0560 ; str q0, [x11], #-16
+7100058c ; subs w12, w12, #1
+54ffffa1 ; b.ne fill
+done:
+d65f03c0 ; ret
+
+# w0 = -500*height - 350*holes - 200*bumps (x0 board)
+# s = prefix-OR of rows from the top. popcount(s) = sum of column heights, popcount(s & ~v) = holes,
+# popcount(s ^ s>>1) = sum of |height difference| of neighbours. Three features, zero loops.
+_core_eval:
+5283ff08 ; mov w8, #0x1ff8
+5281ff09 ; mov w9, #0xff8
+4e020d04 ; dup v4.8h, w8
+0e020d05 ; dup v5.4h, w8
+4e020d27 ; dup v7.8h, w9
+6f00e406 ; movi v6.2d, #0
+ad400400 ; ldp q0, q1, [x0]
+ad410c02 ; ldp q2, q3, [x0, #32]
+4e241c00 ; and v0.16b, v0.16b, v4.16b
+4e241c21 ; and v1.16b, v1.16b, v4.16b
+4e241c42 ; and v2.16b, v2.16b, v4.16b
+4e251c63 ; and v3.16b, v3.16b, v5.16b
+6e0070d0 ; ext v16.16b, v6.16b, v0.16b, #14
+6e0170d1 ; ext v17.16b, v6.16b, v1.16b, #14
+6e0270d2 ; ext v18.16b, v6.16b, v2.16b, #14
+6e0370d3 ; ext v19.16b, v6.16b, v3.16b, #14
+4ea01e10 ; orr v16.16b, v16.16b, v0.16b
+4ea11e31 ; orr v17.16b, v17.16b, v1.16b
+4ea21e52 ; orr v18.16b, v18.16b, v2.16b
+4ea31e73 ; orr v19.16b, v19.16b, v3.16b
+6e1060d4 ; ext v20.16b, v6.16b, v16.16b, #12
+6e1160d5 ; ext v21.16b, v6.16b, v17.16b, #12
+6e1260d6 ; ext v22.16b, v6.16b, v18.16b, #12
+6e1360d7 ; ext v23.16b, v6.16b, v19.16b, #12
+4eb41e10 ; orr v16.16b, v16.16b, v20.16b
+4eb51e31 ; orr v17.16b, v17.16b, v21.16b
+4eb61e52 ; orr v18.16b, v18.16b, v22.16b
+4eb71e73 ; orr v19.16b, v19.16b, v23.16b
+6e1040d4 ; ext v20.16b, v6.16b, v16.16b, #8
+6e1140d5 ; ext v21.16b, v6.16b, v17.16b, #8
+6e1240d6 ; ext v22.16b, v6.16b, v18.16b, #8
+6e1340d7 ; ext v23.16b, v6.16b, v19.16b, #8
+4eb41e10 ; orr v16.16b, v16.16b, v20.16b
+4eb51e31 ; orr v17.16b, v17.16b, v21.16b
+4eb61e52 ; orr v18.16b, v18.16b, v22.16b
+4eb71e73 ; orr v19.16b, v19.16b, v23.16b
+4e1e0614 ; dup v20.8h, v16.h[7]
+4eb41e31 ; orr v17.16b, v17.16b, v20.16b
+4e1e0635 ; dup v21.8h, v17.h[7]
+4eb51e52 ; orr v18.16b, v18.16b, v21.16b
+4e1e0656 ; dup v22.8h, v18.h[7]
+4eb61e73 ; orr v19.16b, v19.16b, v22.16b
+4e251e73 ; and v19.16b, v19.16b, v5.16b
+4e601e18 ; bic v24.16b, v16.16b, v0.16b
+4e611e39 ; bic v25.16b, v17.16b, v1.16b
+4e621e5a ; bic v26.16b, v18.16b, v2.16b
+4e631e7b ; bic v27.16b, v19.16b, v3.16b
+6f1f061c ; ushr v28.8h, v16.8h, #1
+6f1f063d ; ushr v29.8h, v17.8h, #1
+6f1f065e ; ushr v30.8h, v18.8h, #1
+6f1f067f ; ushr v31.8h, v19.8h, #1
+6e301f9c ; eor v28.16b, v28.16b, v16.16b
+6e311fbd ; eor v29.16b, v29.16b, v17.16b
+6e321fde ; eor v30.16b, v30.16b, v18.16b
+6e331fff ; eor v31.16b, v31.16b, v19.16b
+4e271f9c ; and v28.16b, v28.16b, v7.16b
+4e271fbd ; and v29.16b, v29.16b, v7.16b
+4e271fde ; and v30.16b, v30.16b, v7.16b
+4e271fff ; and v31.16b, v31.16b, v7.16b
+4e205a10 ; cnt v16.16b, v16.16b
+4e205a31 ; cnt v17.16b, v17.16b
+4e205a52 ; cnt v18.16b, v18.16b
+4e205a73 ; cnt v19.16b, v19.16b
+4e205b18 ; cnt v24.16b, v24.16b
+4e205b39 ; cnt v25.16b, v25.16b
+4e205b5a ; cnt v26.16b, v26.16b
+4e205b7b ; cnt v27.16b, v27.16b
+4e205b9c ; cnt v28.16b, v28.16b
+4e205bbd ; cnt v29.16b, v29.16b
+4e205bde ; cnt v30.16b, v30.16b
+4e205bff ; cnt v31.16b, v31.16b
+4e318610 ; add v16.16b, v16.16b, v17.16b
+4e338652 ; add v18.16b, v18.16b, v19.16b
+4e398718 ; add v24.16b, v24.16b, v25.16b
+4e3b875a ; add v26.16b, v26.16b, v27.16b
+4e3d879c ; add v28.16b, v28.16b, v29.16b
+4e3f87de ; add v30.16b, v30.16b, v31.16b
+4e328610 ; add v16.16b, v16.16b, v18.16b
+4e3a8718 ; add v24.16b, v24.16b, v26.16b
+4e3e879c ; add v28.16b, v28.16b, v30.16b
+6e303a10 ; uaddlv h16, v16.16b
+6e303b18 ; uaddlv h24, v24.16b
+6e303b9c ; uaddlv h28, v28.16b
+1e260208 ; fmov w8, s16
+1e260309 ; fmov w9, s24
+1e26038a ; fmov w10, s28
+12803e6b ; mov w11, #-500
+12802bac ; mov w12, #-350
+128018ed ; mov w13, #-200
+1b0b7d08 ; mul w8, w8, w11
+1b0c2128 ; madd w8, w9, w12, w8
+1b0d2140 ; madd w0, w10, w13, w8
+d65f03c0 ; ret

@@ -1,0 +1,22 @@
+[
+  {"query": "my csv parser spends 80% of its time in this one loop that looks for commas and quotes, M3 Max, clang -O3 already. how do i make it 5x faster", "should_trigger": true},
+  {"query": "write fizzbuzz in raw arm64 hex, no assembler", "should_trigger": true},
+  {"query": "why is my rust web server slow under load? flamegraph attached, mostly in serde and malloc", "should_trigger": false},
+  {"query": "is fmla faster than fmul+fadd on M4? i want real numbers from my laptop", "should_trigger": true},
+  {"query": "what does this crash log from a third party app mean, pc=0x1a2b in libfoo", "should_trigger": false},
+  {"query": "smallest possible linux static binary that prints the date", "should_trigger": true},
+  {"query": "disassemble /Applications/Foo.app and tell me how its license check works", "should_trigger": false},
+  {"query": "convert this python image resize to C please, nothing fancy", "should_trigger": false},
+  {"query": "need the fastest popcount over 10GB of bitmaps, apple silicon, will call it from swift", "should_trigger": true},
+  {"query": "my three.js game drops to 20fps on mobile", "should_trigger": false},
+  {"query": "compile this c file for arm64 and x86 universal, what flags", "should_trigger": false},
+  {"query": "can you beat memcpy on my mac for 4k blocks", "should_trigger": true},
+  {"query": "teach me how a cpu pipeline works, conceptually", "should_trigger": false},
+  {"query": "base64 encoding is the bottleneck in our ingest, c code below, can SIMD help", "should_trigger": true},
+  {"query": "ios app launch is slow, instruments says dyld", "should_trigger": false},
+  {"query": "write a small drawing program that is just an executable, no language, you make the bytes", "should_trigger": true},
+  {"query": "webassembly module is slower than js, why", "should_trigger": false},
+  {"query": "is there any way to make this 8x8 matrix multiply kernel hit peak flops on my m2", "should_trigger": true},
+  {"query": "explain what `ldaxr` does", "should_trigger": false},
+  {"query": "patch one instruction in my own built binary so it skips the splash screen, i have the source but the build is broken", "should_trigger": true}
+]

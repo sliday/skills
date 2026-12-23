@@ -1,0 +1,104 @@
+# wcl: count lines and bytes on stdin, print "<lines> <bytes>\n". x86-64 Linux, static ELF, no libc, 253 bytes.
+# Hand-laid file: ELF header, one program header overlapping it at offset 56, and code packed into
+# header fields the kernel ignores (e_shoff/e_flags/e_ehsize, p_paddr, p_align). e_ident[8..15] stays
+# zero because binfmt_misc magic (Rosetta, qemu-user) checks it.
+# Needs POPCNT (any x86-64 since 2008). Segment is RWX (one PT_LOAD); 2 MB bss holds the read buffer.
+# Run: fcntl(0, F_SETPIPE_SZ, 1 MiB) so a fast writer does not stall on a 64 KiB pipe, then
+# read(0, buf, 1 MiB) in a loop; bytes += n; zero 16 bytes after the data so the 16-byte blocks of the
+# last read cannot see stale bytes; per block: pcmpeqb 0x0a, pmovmskb, popcnt, add.
+# Print: digits are written backwards from buf+0x40 with div by 10 (twice: bytes, then ' ', then lines).
+# Registers: rbx = bytes (later: pass counter), rbp = lines, rsi = buffer / output cursor,
+#            xmm2 = 0, xmm3 = 16 x 0x0a, rcx = 10 while printing. Exit 0, or -errno & 255 on a read error.
+.arch x86_64
+.org 0x400000
+
+.byte 0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0     # e_ident: magic, ELFCLASS64, LSB, version 1, SysV
+.zero 8                                        # e_ident[8..15] padding: binfmt_misc (Rosetta, qemu) wants it zero
+.half 2, 62                                     # e_type ET_EXEC, e_machine x86-64
+.word 1                                         # e_version
+.quad hc                                        # e_entry
+.quad 56                                        # e_phoff: program header overlaps the ELF header's tail
+hc:                                             # e_shoff, e_flags, e_ehsize: unused by the kernel
+b8 0a 0a 0a 0a     ; mov eax, 0x0a0a0a0a
+be 07 04 00 00     ; mov esi, 1031
+31 ff              ; xor edi, edi
+eb 1a              ; jmp hd
+.half 56                                        # e_phentsize
+.half 1, 0                                      # e_phnum, then e_shentsize = high half of p_type
+.word 7                                         # e_shnum,e_shstrndx = p_flags RWX
+.quad 0                                         # p_offset
+.quad 0x400000                                  # p_vaddr
+hd:                                             # p_paddr: unused
+66 0f 6e d8        ; movd xmm3, eax
+31 ed              ; xor ebp, ebp
+eb 10              ; jmp he
+.quad end - 0x400000                            # p_filesz
+.quad 0x200000                                  # p_memsz: 2 MB zeroed bss behind the file
+he:                                             # p_align: unused for ET_EXEC
+66 0f 70 db 00     ; pshufd xmm3, xmm3, 0
+66 0f ef d2        ; pxor xmm2, xmm2
+31 db              ; xor ebx, ebx
+ba 00 00 10 00     ; mov edx, 0x100000
+6a 48              ; push 72
+58                 ; pop rax
+0f 05              ; syscall
+be 00 00 41 00     ; mov esi, 0x410000
+rd:
+31 c0              ; xor eax, eax
+ba 00 00 10 00     ; mov edx, 0x100000
+0f 05              ; syscall
+85 c0              ; test eax, eax
+74 28              ; jz done
+78 69              ; js fatal
+48 01 c3           ; add rbx, rax
+0f 11 14 06        ; movups xmmword ptr [rsi + rax], xmm2
+31 c9              ; xor ecx, ecx
+sc:
+66 0f 6f 0c 0e     ; movdqa xmm1, xmmword ptr [rsi + rcx]
+66 0f 74 cb        ; pcmpeqb xmm1, xmm3
+66 0f d7 d1        ; pmovmskb edx, xmm1
+f3 0f b8 d2        ; popcnt edx, edx
+48 01 d5           ; add rbp, rdx
+83 c1 10           ; add ecx, 16
+39 c1              ; cmp ecx, eax
+72 e5              ; jb sc
+eb cb              ; jmp rd
+done:
+83 c6 40           ; add esi, 64
+8d 7e 01           ; lea edi, [rsi + 1]
+c6 06 0a           ; mov byte ptr [rsi], 10
+48 89 d8           ; mov rax, rbx
+6a 02              ; push 2
+5b                 ; pop rbx
+6a 0a              ; push 10
+59                 ; pop rcx
+dig:
+31 d2              ; xor edx, edx
+48 f7 f1           ; div rcx
+80 c2 30           ; add dl, 48
+ff ce              ; dec esi
+88 16              ; mov byte ptr [rsi], dl
+48 85 c0           ; test rax, rax
+75 ef              ; jne dig
+ff cb              ; dec ebx
+74 0a              ; je wr
+ff ce              ; dec esi
+c6 06 20           ; mov byte ptr [rsi], 32
+48 89 e8           ; mov rax, rbp
+eb e1              ; jmp dig
+wr:
+89 fa              ; mov edx, edi
+29 f2              ; sub edx, esi
+6a 01              ; push 1
+58                 ; pop rax
+89 c7              ; mov edi, eax
+0f 05              ; syscall
+31 ff              ; xor edi, edi
+ex:
+6a 3c              ; push 60
+58                 ; pop rax
+0f 05              ; syscall
+fatal:
+97                 ; xchg edi, eax
+eb f8              ; jmp ex
+end:

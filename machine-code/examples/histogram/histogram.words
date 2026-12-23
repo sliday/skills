@@ -1,0 +1,206 @@
+# void histogram(const uint8_t *p, size_t n, uint32_t h[256])     h[b] = how often b occurs, n < 2^32
+# in: x0 p, x1 n, x2 h. Leaf.
+# layout: a run of one byte value is a chain through one counter (load, add, store, load ...). 8 tables, one per
+#   byte of a round, cut it. Tables are 1048 bytes apart, not 1024: loads whose addresses agree in the low
+#   8 bits run at 1 per cycle, and 1024 costs 10% on a run. Measure: race.sh, RUN=1 race.sh
+# limit: 16 stores at 2 per cycle = 8 cycles for 16 bytes
+# 8384 bytes of stack, touched from the top down so the guard page is never jumped. Under 3072 bytes: one table, h itself,
+#   and 8 equal bytes are one add of 8
+.arch arm64
+.globl histogram
+
+histogram:
+6f00e400 ; movi v0.2d, #0
+91100043 ; add x3, x2, #1024
+aa0203e4 ; mov x4, x2
+clear:
+ac810080 ; stp q0, q0, [x4], #32
+ac810080 ; stp q0, q0, [x4], #32
+eb03009f ; cmp x4, x3
+54ffffa1 ; b.ne clear
+f130003f ; cmp x1, #3072
+54000722 ; b.hs big
+
+f1002021 ; subs x1, x1, #8
+540004e3 ; b.lo few
+small:
+f8408403 ; ldr x3, [x0], #8
+93c32065 ; ror x5, x3, #8           ; 8 equal bytes: turned by one byte it is the same word
+eb0300bf ; cmp x5, x3
+54000580 ; b.eq same
+d3401c64 ; ubfx x4, x3, #0, #8
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+d3483c64 ; ubfx x4, x3, #8, #8
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+d3505c64 ; ubfx x4, x3, #16, #8
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+d3587c64 ; ubfx x4, x3, #24, #8
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+d3609c64 ; ubfx x4, x3, #32, #8
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+d368bc64 ; ubfx x4, x3, #40, #8
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+d370dc64 ; ubfx x4, x3, #48, #8
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+d378fc64 ; ubfx x4, x3, #56, #8
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+f1002021 ; subs x1, x1, #8
+54fffb62 ; b.hs small
+few:
+b1002021 ; adds x1, x1, #8
+540000e0 ; b.eq done
+one:
+38401404 ; ldrb w4, [x0], #1
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110004a5 ; add w5, w5, #1
+b8247845 ; str w5, [x2, x4, lsl #2]
+f1000421 ; subs x1, x1, #1
+54ffff61 ; b.ne one
+done:
+d65f03c0 ; ret
+same:
+12001c64 ; and w4, w3, #0xff
+b8647845 ; ldr w5, [x2, x4, lsl #2]
+110020a5 ; add w5, w5, #8
+b8247845 ; str w5, [x2, x4, lsl #2]
+f1002021 ; subs x1, x1, #8
+54fff982 ; b.hs small
+17fffff1 ; b few
+
+big:
+910003e3 ; mov x3, sp
+d284180b ; mov x11, #8384
+cb0b006b ; sub x11, x3, x11
+wipe:
+adbf0060 ; stp q0, q0, [x3, #-32]!
+adbf0060 ; stp q0, q0, [x3, #-32]!
+eb0b007f ; cmp x3, x11
+54ffffa1 ; b.ne wipe
+9100017f ; mov sp, x11
+91106064 ; add x4, x3, #1048
+91106085 ; add x5, x4, #1048
+911060a6 ; add x6, x5, #1048
+911060c7 ; add x7, x6, #1048
+911060e8 ; add x8, x7, #1048
+91106109 ; add x9, x8, #1048
+9110612a ; add x10, x9, #1048
+d1004021 ; sub x1, x1, #16
+loop:
+a8c1300b ; ldp x11, x12, [x0], #16
+d3401d6d ; ubfx x13, x11, #0, #8
+b86d786e ; ldr w14, [x3, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d786e ; str w14, [x3, x13, lsl #2]
+d3483d6d ; ubfx x13, x11, #8, #8
+b86d788e ; ldr w14, [x4, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d788e ; str w14, [x4, x13, lsl #2]
+d3505d6d ; ubfx x13, x11, #16, #8
+b86d78ae ; ldr w14, [x5, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d78ae ; str w14, [x5, x13, lsl #2]
+d3587d6d ; ubfx x13, x11, #24, #8
+b86d78ce ; ldr w14, [x6, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d78ce ; str w14, [x6, x13, lsl #2]
+d3609d6d ; ubfx x13, x11, #32, #8
+b86d78ee ; ldr w14, [x7, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d78ee ; str w14, [x7, x13, lsl #2]
+d368bd6d ; ubfx x13, x11, #40, #8
+b86d790e ; ldr w14, [x8, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d790e ; str w14, [x8, x13, lsl #2]
+d370dd6d ; ubfx x13, x11, #48, #8
+b86d792e ; ldr w14, [x9, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d792e ; str w14, [x9, x13, lsl #2]
+d378fd6d ; ubfx x13, x11, #56, #8
+b86d794e ; ldr w14, [x10, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d794e ; str w14, [x10, x13, lsl #2]
+d3401d8d ; ubfx x13, x12, #0, #8
+b86d786e ; ldr w14, [x3, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d786e ; str w14, [x3, x13, lsl #2]
+d3483d8d ; ubfx x13, x12, #8, #8
+b86d788e ; ldr w14, [x4, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d788e ; str w14, [x4, x13, lsl #2]
+d3505d8d ; ubfx x13, x12, #16, #8
+b86d78ae ; ldr w14, [x5, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d78ae ; str w14, [x5, x13, lsl #2]
+d3587d8d ; ubfx x13, x12, #24, #8
+b86d78ce ; ldr w14, [x6, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d78ce ; str w14, [x6, x13, lsl #2]
+d3609d8d ; ubfx x13, x12, #32, #8
+b86d78ee ; ldr w14, [x7, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d78ee ; str w14, [x7, x13, lsl #2]
+d368bd8d ; ubfx x13, x12, #40, #8
+b86d790e ; ldr w14, [x8, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d790e ; str w14, [x8, x13, lsl #2]
+d370dd8d ; ubfx x13, x12, #48, #8
+b86d792e ; ldr w14, [x9, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d792e ; str w14, [x9, x13, lsl #2]
+d378fd8d ; ubfx x13, x12, #56, #8
+b86d794e ; ldr w14, [x10, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d794e ; str w14, [x10, x13, lsl #2]
+f1004021 ; subs x1, x1, #16
+54fff7c2 ; b.hs loop
+b1004021 ; adds x1, x1, #16
+540000e0 ; b.eq fold
+rest:
+3840140d ; ldrb w13, [x0], #1
+b86d786e ; ldr w14, [x3, x13, lsl #2]
+110005ce ; add w14, w14, #1
+b82d786e ; str w14, [x3, x13, lsl #2]
+f1000421 ; subs x1, x1, #1
+54ffff61 ; b.ne rest
+# add the 8 tables, 4 counters at a time
+fold:
+d280000b ; mov x11, #0
+sum:
+3ceb6860 ; ldr q0, [x3, x11]
+3ceb6881 ; ldr q1, [x4, x11]
+3ceb68a2 ; ldr q2, [x5, x11]
+3ceb68c3 ; ldr q3, [x6, x11]
+3ceb68e4 ; ldr q4, [x7, x11]
+3ceb6905 ; ldr q5, [x8, x11]
+3ceb6926 ; ldr q6, [x9, x11]
+3ceb6947 ; ldr q7, [x10, x11]
+4ea48400 ; add v0.4s, v0.4s, v4.4s
+4ea58421 ; add v1.4s, v1.4s, v5.4s
+4ea68442 ; add v2.4s, v2.4s, v6.4s
+4ea78463 ; add v3.4s, v3.4s, v7.4s
+4ea18400 ; add v0.4s, v0.4s, v1.4s
+4ea38442 ; add v2.4s, v2.4s, v3.4s
+4ea28400 ; add v0.4s, v0.4s, v2.4s
+3cab6840 ; str q0, [x2, x11]
+9100416b ; add x11, x11, #16
+f110017f ; cmp x11, #1024
+54fffdc1 ; b.ne sum
+d284180b ; mov x11, #8384
+8b2b63ff ; add sp, sp, x11
+d65f03c0 ; ret

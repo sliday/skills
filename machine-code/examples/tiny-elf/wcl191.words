@@ -1,0 +1,90 @@
+# wcl: prints "<lines> <bytes>\n" for stdin. x86-64 Linux, static ELF64, 191 bytes, every byte typed by hand.
+#
+# Build with no assembler, compiler or linker (strip the comments, turn hex into bytes):
+#   sed -E 's/[;#].*//; s/^[a-z]+://; /^\.(arch|org)/d; s/\.byte|0x|,//g' wcl.words | xxd -r -p > wcl; chmod +x wcl
+#
+# Layout. The program header starts at offset 48, inside the ELF header, so bytes 48-63 serve both.
+# Fields the kernel ignores hold code or data. "rd" runs straight through p_filesz and p_memsz:
+# p_filesz is the immediate of a movabs, p_memsz is "mov edx,esi ; mov eax,0" read as a number (12 MB).
+#
+# Registers: rbx bytes, rbp lines, rsi buffer then output cursor, rdx read size, rax read result then scan index,
+#            xmm0 = 16 x 0x0a. The kernel starts a process with rbx, rbp and rdi zero; the code relies on that.
+# Scan: 16 bytes at a time from the END of the data down. The last load may reach up to 15 bytes below the buffer,
+#       which is bss nobody has written, so old data cannot be counted and no tail code is needed.
+# Memory: file page at 0x100000, bss from 0x200000, buffer at 0x7ffff8, digits written below it.
+# Speed: after each read it asks for a 1 MB pipe (the default is 64 KB). 10 bytes, about 3x on a multi-GB pipe.
+#        The call repeats on each read because a one-time call costs 3 bytes more. On a file it fails, harmlessly.
+# Write error (full disk, closed stdout): dies with SIGSEGV, exit 139. No check, to save bytes.
+# Read error: prints the counts so far and exits nonzero, as wc does. Needs POPCNT (CPUs since 2008).
+.arch x86_64
+.org 0x100000
+
+.byte 0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01, 0x00  # 00 e_ident: ELF, 64-bit, little-endian
+.byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00  # 08 padding; must be zero for Rosetta and qemu binfmt
+.byte 0x02, 0x00, 0x3e, 0x00                          # 10 e_type EXEC, e_machine x86-64
+.byte 0x0a, 0x0a, 0x0a, 0x0a                          # 14 e_version, unchecked: the newline pattern for pshufd
+.byte 0x4e, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00  # 18 e_entry = rd
+.byte 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00  # 20 e_phoff = 48
+out:                                                  # 28 e_shoff, unused: the end of the program
+58                   ; pop rax                        # 1 = write
+0f 05                ; syscall                        # write(1, rsi, rdx)
+b0 3c                ; mov al, 60                     # rax was the length, below 256
+5f                   ; pop rdi                        # last read result: 0, or -errno
+0f 05                ; syscall                        # exit
+.byte 0x01, 0x00, 0x00, 0x00                          # 30 p_type LOAD          | e_flags
+.byte 0x07, 0x00, 0x38, 0x00                          # 34 p_flags RWX + junk   | e_ehsize, e_phentsize 56
+.byte 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00  # 38 p_offset 1           | e_phnum 1, e_sh* 0
+.byte 0x01, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00  # 40 p_vaddr 0x100001, same page offset as p_offset
+nx:                                                   # 48 p_paddr, unused: the bottom of the read loop
+6a 48                ; push 72                        # fcntl
+58                   ; pop rax
+0f 05                ; syscall                        # fcntl(0, F_SETPIPE_SZ, 1 MB - 1), rounded up to 1 MB
+90                   ; nop                            # one spare byte
+rd:                                                   # 4e entry, and the top of the read loop
+48 be ff ff 0f 00 00 00 00 00 ; movabs rsi, 0xfffff   # 50 imm = p_filesz; 0x100001 + 0xfffff ends on a page
+89 f2                ; mov edx, esi                   # 58 p_memsz = 0xb8f289; read size 1 MB - 1
+b8 00 00 00 00       ; mov eax, 0                     #    read = 0
+00 c0                ; add al, al                     #    eats the last zero of p_memsz
+66 0f 70 46 11 55    ; pshufd xmm0, xmmword ptr [rsi + 17], 85   # 0x100010, dword 1 = e_version, to all lanes
+c1 e6 03             ; shl esi, 3                     # 0x7ffff8
+0f 05                ; syscall                        # read(0, rsi, rdx)
+85 c0                ; test eax, eax
+7f 2c                ; jg got
+50                   ; push rax                       # end of input or error: exit status
+56                   ; push rsi                       # end of the text, for the length
+55                   ; push rbp                       # lines, printed second
+53                   ; push rbx                       # bytes, printed first: the text grows downwards
+6a 0a                ; push 10
+59                   ; pop rcx
+b3 0a                ; mov bl, 10                     # separator: newline, then space
+num:
+58                   ; pop rax
+ff ce                ; dec esi
+88 1e                ; mov byte ptr [rsi], bl
+dig:
+31 d2                ; xor edx, edx
+48 f7 f1             ; div rcx
+80 c2 30             ; add dl, 48
+ff ce                ; dec esi
+88 16                ; mov byte ptr [rsi], dl
+48 85 c0             ; test rax, rax
+75 ef                ; jne dig
+80 f3 2a             ; xor bl, 42                     # 10 -> 32 (one bit set, odd parity) -> 10 (two bits, even)
+7b e5                ; jnp num
+5a                   ; pop rdx
+29 f2                ; sub edx, esi                   # length
+ff c7                ; inc edi                        # stdout
+57                   ; push rdi
+eb 8c                ; jmp out
+got:
+48 01 c3             ; add rbx, rax
+sc:
+0f 10 4c 06 f0       ; movups xmm1, xmmword ptr [rsi + rax - 16]
+66 0f 74 c8          ; pcmpeqb xmm1, xmm0
+66 0f d7 c9          ; pmovmskb ecx, xmm1
+f3 0f b8 c9          ; popcnt ecx, ecx
+48 01 cd             ; add rbp, rcx
+83 e8 10             ; sub eax, 16
+77 e7                ; ja sc
+be 07 04 00 00       ; mov esi, 1031                  # F_SETPIPE_SZ
+eb 89                ; jmp nx
