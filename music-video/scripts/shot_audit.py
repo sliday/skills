@@ -2,7 +2,7 @@
 """shot_audit.py -- classify every shot of the v3 render (frame at 30% and 70% of the slot) for shot size, camera height, viewing angle, subject.
 Gemini 2.5 Flash via OpenRouter, 8 threads -> docs/shot_audit.json"""
 import json, os, base64, urllib.request, concurrent.futures as cf
-B = "/Users/stas/Playground/slopcore/berloga3"; S = json.load(open(B + "/docs/shots.json"))
+B = os.path.expanduser("~/Playground/slopcore/berloga3"); S = json.load(open(B + "/docs/shots.json"))
 Q = ("Two frames from one shot of an animated painting. Answer ONLY compact JSON with keys: size (one of: extreme_wide, wide, medium_wide, medium, close_up, extreme_close_up), "
      "height (one of: birds_eye, high, eye_level, low, worms_eye), view (one of: frontal, three_quarter, profile, from_behind, over_shoulder, top_down), "
      "subject (max 8 words), camera_move (one of: static, push_in, pull_out, pan, track, tilt, unclear: compare frame 1 and 2), dutch (true/false).")

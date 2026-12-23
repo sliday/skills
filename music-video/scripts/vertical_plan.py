@@ -7,7 +7,7 @@ subjects that carry the shot. The 9:16 window (0.316 of the width) then
   - sweeps across the subject span in the direction the action moves, when it is wider.
 x values are window centres as fractions of the 16:9 width, clamped so the window stays inside the frame."""
 import sys, os, json, base64, urllib.request, concurrent.futures as cf
-B = "/Users/stas/Playground/slopcore/berloga3"; FR, OUT = sys.argv[1], sys.argv[2]; FPS = 24; WIN = (1080 * 9 / 16) / 1920
+B = os.path.expanduser("~/Playground/slopcore/berloga3"); FR, OUT = sys.argv[1], sys.argv[2]; FPS = 24; WIN = (1080 * 9 / 16) / 1920
 S = json.load(open(B + "/docs/shots.json")); M = json.load(open(B + "/docs/montage.json"))["cuts"]
 NF = len([f for f in os.listdir(FR) if f.endswith(".jpg")])
 def seg_at(f):

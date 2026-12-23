@@ -1,4 +1,4 @@
-#!/Users/stas/Playground/slopcore/gsb/.venv/bin/python
+#!/usr/bin/env python3
 """fal.py <endpoint> <input.json> <out_prefix>
 Local file paths in the input (strings, or lists of strings) are uploaded to fal storage once (cached by sha256).
 Logs every job to jobs/jobs.jsonl: a "submitted" record right after submit, a "final" record at the end (count calls by "event": "final").

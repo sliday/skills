@@ -3,8 +3,8 @@
 Two beat-cut montages (Stas: "нарезка ближе к концу, по нарастанию громкости"; "крупный, средний, дальний + перебивка").
 Cuts reuse installed plates: shots (c34, c35, c36, c21, c37, c40), borrowed v1 clips (m_b26, m_b29, m_b37), the old frontal c21 (m_c21old)
 and the detail inserts (i_*), each played at offset + t*k. Insert windows come from the insert workflow's verified best_window."""
-import json, sys
-B = "/Users/stas/Playground/slopcore/berloga3"
+import json, os, sys
+B = os.path.expanduser("~/Playground/slopcore/berloga3")
 INS = {r["id"]: r for f in sys.argv[1:] for r in json.load(open(f)) if r and r.get("status", "").startswith("accepted")}
 
 def cut(cid, t0, t1, src, offset, size, why, fx=None, k=1.0, shake=0, overlay=None):

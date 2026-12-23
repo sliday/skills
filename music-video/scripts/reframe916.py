@@ -7,7 +7,7 @@
 - conform: each result is resampled to its chunk's exact frame count, upscaled to 1080x1920, written as render/vframes_reframe/<frame>.jpg."""
 import sys, os, json, subprocess, pathlib, math
 import numpy as np, cv2
-B = "/Users/stas/Playground/slopcore/berloga3"; HO = "/Users/stas/Playground/slopcore/berloga3_parent_handoff"; os.chdir(HO)
+B = os.path.expanduser("~/Playground/slopcore/berloga3"); HO = os.path.expanduser("~/Playground/slopcore/berloga3_parent_handoff"); os.chdir(HO)
 SRC = B + "/render/frames_clean"; OUT = B + "/render/vframes_reframe"; R = pathlib.Path("reframe"); R.mkdir(exist_ok=True)
 FPS, SW, SH = 24, 1920, 1080; WIN = 0.625; CW = int(round(SW * WIN / 2)) * 2   # 1200 px window
 MAXF = int(9.5 * FPS)

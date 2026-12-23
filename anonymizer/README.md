@@ -4,10 +4,10 @@ A local-first agent skill for selectively removing personal details and credenti
 
 ## Location and use
 
-The skill entry point is [SKILL.md](SKILL.md). In this checkout it lives at `~/Playground/skills/anonymizer`. It is not automatically registered in a separate agent profile. Ask an agent to load this file, or install the skill using your agent's normal skill installer.
+The skill entry point is [SKILL.md](SKILL.md). It is not automatically registered in a separate agent profile. Ask an agent to load this file, or install the skill using your agent's normal skill installer.
 
 ```bash
-cd ~/Playground/skills/anonymizer
+cd <skill-dir>  # the folder that holds SKILL.md
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
 brew install gitleaks tesseract  # macOS; use equivalent packages on other systems

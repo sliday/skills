@@ -1,7 +1,7 @@
 ---
 name: music-video
 description: "Use when producing a finished AI music video from a song (supplied, or generated with Lyria): continuity bibles, storyboard, start-frame keyframes, image-to-video plates, a deterministic finishing renderer, QA and delivery gates. Encodes the corrections from five productions (GENIUS/SICK/BOTH, LATEST/OUTDATED/BOTH, BERLOGA v1, v2 and v3): character and prop sheets, location anchors, explicit rule blocks, start-frame-only plates with short positive motion prompts and a pre-send lint, structured handoff state, rolling job pools with watchdogs and auth/balance stops, the storyboard-to-video validator, an edit list cut on measured hits, and a finishing pipeline (clean render, local dry-brush painter, grade, 9:16 by window plus outpaint, encode, verify, archive)."
-version: 2.2.0
+version: 2.2.1
 author: Sliday
 license: MIT
 triggers:
@@ -22,7 +22,7 @@ mutating: true
 
 This skill is an end-to-end pipeline. The song is the clock, the bibles carry identity, the storyboard script is the single source of truth, and generative models produce only frames, plates and the 9:16 outpaint. Everything else is deterministic code, the paint surface included.
 
-`scripts/` holds working tools. Copy them into the project's `tools/` folder. `motion.py`, `plate_refs.py`, `shot_audit.py`, `vertical_plan.py` and `reframe916.py` carry BERLOGA's paths, sheets and story rules as the worked example: edit `B` (and `HO`), `SHEETS` and the story rules for a new film. The montage builder lives only in the BERLOGA handoff folder: `slopcore/berloga3_parent_handoff/tools/build_montage.py`. `PLAYBOOK_v1.md` archives the first two films; it still holds the song-generation rules (its section 1: Lyria takes, the rhyme check, the hook in the first 2 s) and the text-film rules (its section 5: the shot index is `ceil(t0·fps)`, the fontTools glyph check).
+`scripts/` holds working tools. Copy them into the project's `tools/` folder. `motion.py`, `plate_refs.py`, `shot_audit.py`, `vertical_plan.py` and `reframe916.py` carry BERLOGA's paths, sheets and story rules as the worked example: edit `B` (and `HO`), `SHEETS` and the story rules for a new film. `gate.py` and `deliver.py` load the storyboard-to-video validator from a fixed path near the top of each file: point it at your copy. In `deliver.py`, set `REVIEWER` to the model that did the review. The montage builder is per-film code; BERLOGA 3's is in `examples/berloga3_build_montage.py`. `PLAYBOOK_v1.md` archives the first two films; it still holds the song-generation rules (its section 1: Lyria takes, the rhyme check, the hook in the first 2 s) and the text-film rules (its section 5: the shot index is `ceil(t0·fps)`, the fontTools glyph check).
 
 | Script | Role |
 |---|---|
@@ -373,5 +373,6 @@ Run this once the deliverables pass section 7, step 6, and the user has signed o
 **Dressing and props that wait in the room** (c02/c04): hats hung on pegs in a sleep shot got teleported onto the sleepers after 3 s, and one 10 s take of sleep → wake → dress grew bagels from nowhere. Split dressing into short sub-shots, one item per lyric phrase (bagel bandolier on "Конфетки-бараночки", shawl on "Прощанье-славяночки"), and cut each plate before it drifts. New sub-shots carry full prompts in `docs/motion_new.json`. Keep characters who must not change out of the start frame: a half-visible mother at the frame edge picked up the father's bagels. Re-state "eyes open and glowing" inside the beat where something passes over the face.
 
 ## Changelog
+- **2.2.1 (2026-12-23):** Scripts resolve paths from the home folder instead of one user's absolute path; `fal.py` uses the environment's Python. Setup text names the validator path and `REVIEWER`.
 - **2.2.0 (2026-10-05):** BERLOGA 3 v4 to v22. Section 7 is now the finishing pipeline in order (clean render, painter v4, grade, 9:16, encode, verify), with the v5 painter, video restyle models and the judged look-dev marked as rejected. The song stays unaltered (music drops rejected). 9:16 defaults to the 62.5% window plus Luma outpaint; pan-and-scan is the free fallback. Montage cuts snap to measured hits (the beat grid lagged, not led). Inserts start from crops of approved frames. New section 19, archive and cleanup. The script table lists the finishing scripts; the fal reference rules and frames on twos moved into section 5.
 - **2.1.1 (2026-10-04):** `storyboard.py` writes `framing` at the top level of each `project.json` shot, where the storyboard-to-video validator reads it.

@@ -6,7 +6,7 @@
   gate.py stage render_ready|batch_ready|delivery"""
 import sys, json, hashlib, datetime, importlib.util, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-V = pathlib.Path("/Users/stas/Playground/story-board-reader/storyboard-to-video/scripts/validate_project.py")
+V = pathlib.Path("~/Playground/story-board-reader/storyboard-to-video/scripts/validate_project.py").expanduser()
 spec = importlib.util.spec_from_file_location("vp", V); vp = importlib.util.module_from_spec(spec); spec.loader.exec_module(vp)
 P = ROOT / "project.json"; proj = json.loads(P.read_text())
 now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()

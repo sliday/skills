@@ -1,6 +1,6 @@
 ---
 name: music-practice-space-finding
-version: 1.1.0
+version: 1.1.1
 description: Use when a musician needs a recurring rehearsal room, a standing weekly slot, gear storage, or a share of a rehearsal point, with listings scattered across studio sites, classifieds, and musician groups.
 author: Sliday
 license: MIT
@@ -147,7 +147,7 @@ For each candidate verify:
 - current phone, WhatsApp, email, booking form, or live calendar;
 - signs the business is still active.
 
-Never infer storage from “long-term rental,” and never infer a recurring slot from an online calendar. If not published, label it **unknown ,  ask directly**. Broken booking pages, old copyright dates, or stale social accounts reduce confidence but are not proof of closure.
+Never infer storage from “long-term rental,” and never infer a recurring slot from an online calendar. If not published, label it **unknown, ask directly**. Broken booking pages, old copyright dates, or stale social accounts reduce confidence but are not proof of closure.
 
 ## 5. Rank for repeated use, not theoretical value
 

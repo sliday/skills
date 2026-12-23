@@ -7,7 +7,7 @@ prompt_lint.py checks every prompt before submit (negations, retired cast/props,
 import json, sys, os, re, subprocess
 import prompt_lint
 ALLOW = "--allow" in sys.argv
-B = "/Users/stas/Playground/slopcore/berloga3"
+B = os.path.expanduser("~/Playground/slopcore/berloga3")
 M = json.load(open(B + "/docs/motion.json")); SH = {s["id"]: s for s in json.load(open(B + "/docs/shots.json"))}
 if os.path.exists("docs/motion_new.json"): M.update(json.load(open("docs/motion_new.json")))  # new sub-shots (full prompts, duration, cast, trike) not in the project docs
 STYLE = open("bibles/STYLE.txt").read().strip(); prompt_lint.warn_style(STYLE)
