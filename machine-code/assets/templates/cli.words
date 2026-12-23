@@ -1,0 +1,69 @@
+# TITLE: stdin -> work -> stdout. arm64 macOS, hand-encoded, no assembler and no linker in the result.
+#   mc emit TITLE.words -o TITLE --format macho-arm64 --import libSystem:_read --import libSystem:_write --bss 65536
+#   mc race --asm TITLE.words --ref work_ref.c --sym work --sig "void (inout u8 p[n], size n=16..65536/16)"
+# x19 buffer   x20 write cursor   x21 bytes left
+.arch arm64
+.org 0x100001000
+.equ slot_read 0x101000000      # 8 bytes each, in --import order
+.equ slot_write 0x101000008
+.equ bss 0x102000000
+.globl main
+.globl work
+
+main:
+a9bd7bfd ; stp x29, x30, [sp, #-48]!
+910003fd ; mov x29, sp
+a90153f3 ; stp x19, x20, [sp, #16]
+f90013f5 ; str x21, [sp, #32]
+f000fff3 ; adrp x19, bss
+next:
+52800000 ; mov w0, #0
+aa1303e1 ; mov x1, x19
+d2a00022 ; mov x2, #0x10000
+f0007ff0 ; adrp x16, slot_read
+f9400210 ; ldr x16, [x16, slot_read@PAGEOFF]
+d63f0200 ; blr x16
+f100001f ; cmp x0, #0
+54000280 ; b.eq end                 ; end of input: return 0
+5400024b ; b.lt fail
+aa0003f5 ; mov x21, x0
+aa1303f4 ; mov x20, x19
+aa0003e1 ; mov x1, x0
+aa1303e0 ; mov x0, x19
+94000012 ; bl work
+put:
+52800020 ; mov w0, #1               ; a pipe may take less than asked
+aa1403e1 ; mov x1, x20
+aa1503e2 ; mov x2, x21
+f0007ff0 ; adrp x16, slot_write
+f9400610 ; ldr x16, [x16, slot_write@PAGEOFF]
+d63f0200 ; blr x16
+f100001f ; cmp x0, #0
+540000ad ; b.le fail
+8b000294 ; add x20, x20, x0
+eb0002b5 ; subs x21, x21, x0
+54fffec1 ; b.ne put
+17ffffe7 ; b next
+fail:
+52800020 ; mov w0, #1
+end:
+f94013f5 ; ldr x21, [sp, #32]
+a94153f3 ; ldp x19, x20, [sp, #16]
+a8c37bfd ; ldp x29, x30, [sp], #48
+d65f03c0 ; ret
+
+# replace from here: x0 bytes, x1 how many (at least 1). May write up to the next multiple of 16. Now: a to z become A to Z
+work:
+4f03e421 ; movi v1.16b, #0x61
+4f00e742 ; movi v2.16b, #26
+4f01e403 ; movi v3.16b, #0x20
+each:
+3dc00000 ; ldr q0, [x0]
+6e218404 ; sub v4.16b, v0.16b, v1.16b
+6e243444 ; cmhi v4.16b, v2.16b, v4.16b
+4e231c84 ; and v4.16b, v4.16b, v3.16b
+6e241c00 ; eor v0.16b, v0.16b, v4.16b
+3c810400 ; str q0, [x0], #16
+f1004021 ; subs x1, x1, #16
+54ffff28 ; b.hi each
+d65f03c0 ; ret

@@ -1,0 +1,23 @@
+# Hello world for arm64 macOS, hand-encoded. From this directory:
+#   mc words hello-macho-arm64.words -o hello.bin
+#   mc emit hello.bin -o hello --format macho-arm64 --import libSystem:_write
+#   ./hello
+# dyld calls the first word as main(argc, argv, envp); returning exits with w0.
+.arch arm64
+.org 0x100001000
+.equ slot_write 0x101000000     # first --import slot, printed by mc emit
+
+main:
+a9bf7bfd ; stp x29, x30, [sp, #-16]!
+910003fd ; mov x29, sp
+52800020 ; mov w0, #1                 ; stdout
+10000101 ; adr x1, msg                ; +0x20 from here: immhi=8, immlo=0
+d28003c2 ; mov x2, #30
+f0007ff0 ; adrp x16, slot_write       ; 0xfff pages up: immlo=3, immhi=0x3ff
+f9400210 ; ldr x16, [x16, slot_write@PAGEOFF]
+d63f0200 ; blr x16                    ; x16 is the call scratch, x18 is Apple's
+52800000 ; mov w0, #0
+a8c17bfd ; ldp x29, x30, [sp], #16
+d65f03c0 ; ret
+msg:
+.ascii "hello from hand-written words\n"

@@ -1,0 +1,18 @@
+# Hello world for x86-64 Linux, hand-encoded, static, no libc. From this directory:
+#   mc words hello-elf-x86_64.words -o hello.bin
+#   mc emit hello.bin -o hello --format elf-x86_64
+# The kernel jumps to the first byte. There is no return address: leave with exit.
+.arch x86_64
+.org 0x401000
+
+_start:
+b8 01 00 00 00       ; mov eax, 1             ; write
+89 c7                ; mov edi, eax           ; stdout, 3 bytes shorter than mov edi, 1
+48 8d 35 10 00 00 00 ; lea rsi, [rip + msg]   ; disp counts from the next instruction
+ba 1e 00 00 00       ; mov edx, 30
+0f 05                ; syscall                ; clobbers rcx and r11
+b8 3c 00 00 00       ; mov eax, 60            ; exit
+31 ff                ; xor edi, edi
+0f 05                ; syscall
+msg:
+.ascii "hello from hand-written words\n"
