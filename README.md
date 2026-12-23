@@ -12,7 +12,7 @@ Practical, evidence-first skills for agents working on real decisions, not gener
 | [`visual-explanation`](./visual-explanation/SKILL.md) | Chooses the clearest teaching medium, then builds and verifies practical HTML explainers, diagrams, or narrated videos. Production toolkit, not an always-active instruction layer. |
 | [`prototyper`](./prototyper/SKILL.md) | Defines and builds usable prototypes with local discovery, nested client progress cards, feedback, acceptance checks and a team handoff. |
 | [`anonymizer`](./anonymizer/SKILL.md) | Redacts personal details locally from text and images with OpenAI Privacy Filter, opaque image masks, and optional consent-gated GPT Image 2.5 finishing. |
-| [`hotel-hunting`](./hotel-hunting/SKILL.md) | Finds hotels rated honestly by AI, not pay-to-play, using Hotelist normalization, Nomads.com city context, Hoodmaps neighborhood checks, real traveler reports, photo forensics, and exact-stay verification. |
+| [`hotel-hunting`](./hotel-hunting/SKILL.md) | Finds hotels rated honestly by AI, not pay-to-play, using Hotelist normalization and amenity search, Nomads.com city context, Hoodmaps neighborhood checks (all three over their public MCP servers), real traveler reports, photo forensics, and exact-stay verification. |
 | [`consumer-billing-refunds`](./consumer-billing-refunds/SKILL.md) | Identifies charges from primary evidence, verifies current refund routes, separates cancellation from refund, and drafts bounded escalation. |
 | [`local-recurring-activity-planning`](./local-recurring-activity-planning/SKILL.md) | Turns a vague nearby activity into one low-friction recurring ritual using first-party evidence, calendar fit, and trial-to-standing-slot commitment. |
 | [`music-practice-space-finding`](./music-practice-space-finding/SKILL.md) | Finds rehearsal spaces that support repeated practice, distinguishing shared rooms, hourly studios, storage, backline, and recurring slots. |
@@ -21,6 +21,8 @@ Practical, evidence-first skills for agents working on real decisions, not gener
 | [`ui-capitalization`](./ui-capitalization/SKILL.md) | Ends capitalization drift in UI copy. Picks one of three modes (sentence-first, hybrid, title-first) with the Apple, Chicago, AP, and APA title-case rules, locks a regional English (US, UK, CA, AU, NZ), and ships `capcheck.py` to audit i18n files for mode, duplicate casings, and locale spelling. |
 | [`ux-ui-ia`](./ux-ui-ia/SKILL.md) | Designs and reviews information architecture, flows, controls, accessibility, and visual systems. 18 UX laws as diagnostic lenses, an 8px spacing grid, atomic token-to-component composition, a 54-row visual symptom-to-fix index, plus grid/craft audit scripts and a PostToolUse design-guard hook. |
 | [`machine-code`](./machine-code/SKILL.md) | Writes native programs and hot loops as raw instruction words or 1:1 assembly, checks each word, and races the result against `clang -O3` with a confidence interval. Tuned on Apple Silicon; also covers Linux and x86-64. |
+| [`music-video`](./music-video/SKILL.md) | Produces a finished AI music video from a song: continuity bibles, storyboard, keyframes, image-to-video plates, a deterministic finishing renderer, 9:16 output, QA and delivery gates. |
+| [`jev-upgrade`](./jev-upgrade/SKILL.md) | Audits LLM classification, routing and scoring calls for a move to Jev decisions, with batching, bounded concurrency, acceptance gates and a staged rollout. |
 
 ## Install
 
