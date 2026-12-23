@@ -1,12 +1,12 @@
 # City and area context: Nomads.com and Hoodmaps MCP
 
-Last live verification: 2026-11-02. Neither server required authentication for
+Last live verification: 2026-12-23. Neither server required authentication for
 the read tools listed here.
 
 Both servers describe cities and neighborhoods, never individual hotels. Use
 them to pick the city or the area, and to check the block around a finalist.
-Hotel ratings, prices and amenities still come from Hotelist and the sources in
-Phases 2–7.
+Hotel ratings, prices and amenities still come from Hotelist (its MCP is in
+`hotelist-api.md`) and the sources in Phases 2–7.
 
 ## Connect
 

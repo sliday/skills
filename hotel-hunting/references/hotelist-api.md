@@ -1,7 +1,7 @@
 # Hotelist acquisition protocol
 
-Last live verification: 2026-08-24. No authentication was required in the
-observed deployment.
+Last live verification: 2026-08-24 for the raw endpoints, 2026-12-23 for the
+MCP and the CLI. No authentication was required in the observed deployment.
 
 These endpoints are public but undocumented implementation details and may
 change without notice. Use the official Hotelist site or MCP when possible,
@@ -79,15 +79,81 @@ credentials, navigation, or transaction authorization.
 Server-rendered city pages currently include an `ItemList` in JSON-LD. It is a
 fast ranked-list fallback, not proof of complete coverage or exact prices.
 
-## MCP: `POST /mcp`
+## MCP: `POST https://hotelist.com/mcp`
 
-JSON-RPC 2.0, currently stateless. Observed tools:
+Last live verification: 2026-12-23. JSON-RPC 2.0, protocol `2025-06-18`,
+stateless POST. The read tools needed no authentication. Limit: 10 requests per
+minute, then error `-32000`; wait a minute instead of retrying in a loop.
 
-- `search_hotels`
-- `get_hotel`
-- `list_cities`
+```bash
+claude mcp add --transport http hotelist https://hotelist.com/mcp
+```
 
-Consult the live tool schema rather than assuming arguments remain unchanged.
+Without a connector:
+
+```bash
+curl -sS -X POST https://hotelist.com/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
+       "params":{"name":"search_hotels",
+                 "arguments":{"city":"Lisbon","min_rating":8,
+                              "amenities":["air_conditioning","kitchen"]}}}'
+```
+
+Consult the live `tools/list` schema rather than assuming arguments stay the
+same.
+
+### Allowed (read-only, no auth)
+
+| Tool | Arguments | Use |
+|------|-----------|-----|
+| `search_hotels` | `city` (required), `query`, `min_rating` (0-10), `max_price_usd`, `min_internet_speed_mbps`, `amenities[]`, `apartment_style`, `chain`, `ownership` (`public`, `private`, `private_equity`, `government`), `independent_only`, `sort` (`best`, `cheapest`, `priciest`, `newest`) | Up to 10 hotels that pass the filters |
+| `get_hotel` | Hotelist URL, slug, or name plus city | One hotel: overall score, rating breakdown (cleanliness, newness, ambiance, amenities), description, pros, cons, amenities, year built, booking links |
+| `list_cities` | `country` (optional) | Coverage check and city spelling |
+
+Amenity names, combined with AND: `kitchen`, `pool`, `gym`, `sauna`, `parking`,
+`pets_allowed`, `air_conditioning`, `coworking`, `desk`, `beach_view`,
+`ocean_view`, `mountain_view`, `family_friendly`, `adults_only`,
+`business_center`, `massage`, `jacuzzi`, `tennis`, `bathtub`, `restaurant`,
+`ski`, `ski_in_ski_out`, `kids_club`, `childcare`, `half_board`, `family_room`.
+
+### Never call
+
+`add_review`, `edit_review` and `delete_review` change a member's public
+reviews, and this skill is non-mutating. `my_reviews` needs the member's
+sign-in; call it only when the user asks to use their own reviews as traveler
+context.
+
+### Join an MCP hotel to its CLI record
+
+`booking_links` have the form `https://hotelist.com/book/<HOTEL_ID>/<platform>`.
+That ID works in the CLI:
+
+1. `scripts/hotelist.py detail <HOTEL_ID>` adds the AI photo and review scores,
+   source agreement, per-source scores and freshness;
+2. `scripts/hotelist.py search "<city, country>" --json` adds coordinates and
+   the cohort rank for the same ID.
+
+The MCP returns none of those fields.
+
+### Traps seen in live calls
+
+- **An unknown amenity is ignored without an error.** `["ac"]` returned the
+  unfiltered list; `["air_conditioning"]` filtered. Copy names from the list
+  above.
+- **Ten results is the cap.** Never report a rank, percentile or "best of N"
+  from an MCP list.
+- **City search reaches past the city.** "Lisbon" returned hotels in Cascais,
+  Ericeira and Alcochete, and `km_from_center` measures from each hotel's own
+  city. Check the `city` field before applying a location gate.
+- **Ambiguous city names resolve without a warning.** "Springfield" returned
+  hotels with no state shown. Confirm the place through the CLI's geocoder.
+- **WiFi speed is sparse.** `min_internet_speed_mbps: 20` returned no Lisbon
+  hotels. Treat an empty result as missing data and check WiFi by other means.
+- **Booking links are referral links** that help fund Hotelist. Label them as
+  such and give the official hotel link beside them. MCP prices are not
+  exact-stay quotes.
 
 ## Geocoding
 
