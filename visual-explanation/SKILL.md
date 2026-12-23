@@ -1,6 +1,6 @@
 ---
 name: visual-explanation
-version: 1.0.0
+version: 1.1.0
 description: "Use when explaining a concept with HTML or visuals. Choose the lightest useful medium, build the actual artifact, and verify its meaning, layout, and playback."
 author: Sliday
 license: MIT
@@ -48,7 +48,13 @@ Use relevant supplied context or an authorized knowledge source. Ask only when m
 
 Difficulty alone does not justify video. A hard definition may need a static diagram; a simple physical mechanism may benefit from motion. Do not create every format by default. Explicit requests for text, a diagram, or video override these defaults.
 
-For exact technical relationships, use deterministic SVG/HTML. For generated raster illustrations, prefer Replicate GPT Image 2 when available and approved. Keep exact labels, numbers, and citations in deterministic overlays, not generated pixels. If the provider is unavailable, use a suitable local diagram; disclose any meaningful downgrade. Never invent API access or incur unapproved costs.
+For exact technical relationships, use deterministic SVG/HTML. For generated raster illustrations, prefer the current GPT Image model on Replicate when available and approved. Keep exact labels, numbers, and citations in deterministic overlays, not generated pixels. If the provider is unavailable, use a suitable local diagram; disclose any meaningful downgrade. Never invent API access or incur unapproved costs.
+
+### Keep the work proportional
+
+Match depth and format to the actual task and its stakes. A personal learning aid or vocabulary sheet is not a certification or migration deliverable. For reviews, lead with whether the material is useful for its intended purpose, flag errors that would materially mislead the reader, and separate optional polish. A brief review or correction normally belongs in chat; it does not automatically require an HTML report or a new artifact.
+
+Do not expand a small request into a compliance audit, extra source collection, or repeated review rounds unless requested or necessary for consequential use. Preserve essential accuracy and disclose uncertainty without making perfection a prerequisite for practical use. When the user signals overcomplication, narrow the scope and stop adding tasks. Once the result meets the practical need, deliver it and stop; do not append exercises, options, or next steps merely to prolong the work.
 
 ## 3. Write for understanding
 
@@ -61,7 +67,8 @@ Use relaxed Simplified Technical English: roughly 80% toward ASD-STE100 clarity 
 - Use the same term for the same thing. Define necessary technical terms on first use.
 - Avoid vague abstractions, long noun clusters, decorative language, and needless synonyms.
 - Preserve meaning, uncertainty, technical accuracy, and necessary qualifications.
-- Keep a natural, warm voice. Apply the same clarity principles in the reader's language.
+- Answer in the language of the user's message unless they request another. Keep a natural, warm voice. Apply clarity principles in that language, not English grammar.
+- In Russian, avoid bureaucratic wording, literal English calques, and artificially chopped sentences. Use established technical terms and briefly explain unfamiliar ones. Do not duplicate an entire English instruction block in Russian merely to set the response language; add a short language rule instead.
 
 Plan a short teaching sequence: **answer → concrete example → mechanism → constraint → useful next step**. Calculate numeric examples with tools. Verify important current or disputed claims against appropriate sources. Label assumptions and analogy limits. Do not force an exercise or next step when it adds work without value.
 
