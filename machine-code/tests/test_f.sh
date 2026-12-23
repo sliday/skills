@@ -148,6 +148,7 @@ sh "$here/examples/argmin/race.sh" --no-time --specials >/dev/null; ok $? "examp
 sh "$here/examples/prefix/race.sh" --no-time >/dev/null; ok $? "example prefix is right"
 if [ "$(uname -m)" = arm64 ] || [ "$(uname -m)" = aarch64 ]; then
   sh "$here/examples/histogram/race.sh" --no-time >/dev/null; ok $? "example histogram is right"
+  sh "$here/examples/histogram/race.sh" --no-time --n 3071,3073,3085,4099,20011 >/dev/null; ok $? "example histogram is right at odd lengths of the 8-table path"
   RUN=1 sh "$here/examples/histogram/race.sh" --no-time >/dev/null; ok $? "example histogram is right on runs"
   K=0..1100 sh "$here/examples/filter/race.sh" --no-time >/dev/null; ok $? "example filter is right"
   K=0..1100 sh "$here/examples/filter/race.sh" --alias dst=src >/dev/null; ok $? "example filter in place"

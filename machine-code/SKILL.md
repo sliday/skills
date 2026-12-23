@@ -98,6 +98,7 @@ Mistakes that assembled cleanly and were still wrong. Look for these in your own
 - A callee that got one more argument, and a caller nobody told: x1 holds what the last call left (`mc lint`: `stale-arg`).
 - `fcvt h7, s7` then a read of s7, or the reverse: the narrower view is not the value any more (`mc lint`: `half-read`).
 - A base register used as its own scratch: `adrp x9` ... `add x9, x9, x9` (`mc lint`: `lost-base`). The same for a macro that loads a constant into the register that counts your loop.
+- A path that starts above the fuzzed sizes: `mc race` never saw the tail of a loop for 3072 bytes and up, and it was wrong. Give such a path odd lengths of its own: `--n 3073,3085,4099`.
 - A tail that stores 16 bytes past the end of a row: right in each picture until the row is the last one of the buffer.
 - `_objc_msgSend$selector` stubs abort unless the image has an `__objc_imageinfo` section.
 

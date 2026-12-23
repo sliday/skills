@@ -172,7 +172,7 @@ f1004021 ; subs x1, x1, #16
 b1004021 ; adds x1, x1, #16
 540000e0 ; b.eq fold
 rest:
-38401416 ; ldrb w22, [x0], #1
+3840140d ; ldrb w13, [x0], #1
 b86d786e ; ldr w14, [x3, x13, lsl #2]
 110005ce ; add w14, w14, #1
 b82d786e ; str w14, [x3, x13, lsl #2]
