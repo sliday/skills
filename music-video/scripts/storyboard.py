@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""BERLOGA 2 storyboard: single source of truth -> project.json (storyboard-to-video, author mode) + docs/shots.json."""
+"""BERLOGA 2 storyboard: single source of truth -> project.json (storyboard-to-video, author mode) + docs/shots.json.
+Start frame only by default: kf_mid/kf_end are emitted only for shots in END_STATE_CHANGE. req_dur sits on the 1/3/5/10/12 s grid unless REQ_DUR overrides it.
+state_in/state_out carry positions, held_props, prop_states, wardrobe and eye_state; each project.json shot carries a top-level framing {size, height, view}.
+Those key names and places are a shared contract with the storyboard-to-video validator and its shot schema: do not rename or move them.
+Invariants are positive; likely near-misses go to prompt.near_misses (QA only, never into a generation prompt)."""
 import json, hashlib, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sha = lambda p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()
@@ -220,22 +224,55 @@ LOC_OF = {sid: loc for loc, ids in LOC.items() for sid in ids}
 TRIKE_RULE = (" TRIKE RULE: the war-trike is ALWAYS exactly the vehicle on the war-trike model sheet: heavy olive-green riveted motorcycle with the sidecar on its RIGHT, rust patches, small spikes on the mudguards, huge knobbly tyres, the Khokhloma samovar as fuel tank, ONE round worried-eye headlamp, tall curved handlebars with a small striped top hanging, exactly THREE tall rusty organ-pipe exhausts behind the seat, a crate of bagels and two plain bottles on the sidecar rear, a plain torn red banner on a pole; the SIDECAR's outer side panel and the front mudguard are painted with a Khokhloma ornament panel (black lacquer, scarlet berries, curling gold leaves, thin gold edge), the rest plain olive steel; NO stars painted anywhere on the body; never another vehicle shape.")
 SAMOVAR_RULE = (" SAMOVAR RULE: there is exactly ONE samovar design, exactly as on the samovar props sheet: round brass belly painted with Khokhloma red berries and golden leaves on black, brass crown chimney, curled brass handles, brass tap, four curled legs; on the war-trike it is the fuel tank between handlebars and seat; as a flamethrower it is carried by its handles with a long straight brass spout on its tap. TOP-MORTAR: a short fat brass mortar on a Khokhloma-painted wooden base firing striped red-gold-black spinning-top shells that burst into flat Khokhloma fire-flowers; a shell always leaves the muzzle STRAIGHT ALONG THE AXIS OF THE BARREL, continuing the barrel line exactly (pointed tip first), never at an angle to it, with smoke puffing along the same line.")
 MOTH_RULE = (" MOTH RULE: the moth (and the moth in the icon) is always EXACTLY the moth from the moth model sheet: pale grey-brown triangular wings with the same dark zig-zag bands, furry pale thorax, long segmented abdomen, two long feathery antennae, two tiny dark eyes, no mouth; never a butterfly, never a bat; the icon frame is ornate gold, red and green enamel.")
-HANDOFF = {
- "c04": "the bears have just woken in bed under the blanket",
- "c05": "the bears have already climbed out of bed and stand on the floor near the den door",
- "c06": "the mother carries the glowing icon at her chest; the father wears crossed bagel bandoliers; they now leave the den through its door",
- "c08": "they stand outside the den beside the parked war-trike; the mother holds the icon",
- "c09": "everyone sits on the war-trike: father driving, mother pillion holding the icon, cub in the sidecar, cat backwards on the sidecar nose behind the Maxim gun",
- "c10": "all four riding the war-trike in their seats", "c11": "all four riding the war-trike in their seats", "c12": "all four riding the war-trike in their seats",
- "c13": "the trike is parked by the road; the bears sit beside it", "c14": "the bears stand beside the parked trike", "c15": "all four riding the war-trike in their seats",
- "c17": "the bears stand beside the parked trike", "c18": "all four riding the war-trike in their seats", "c19": "all four riding the war-trike in their seats",
- "c20": "all four riding the war-trike in their seats", "c23": "all four riding the war-trike in their seats",
- "c24": "the trike has stopped; the cub sits in the sidecar", "c25": "the cub has climbed out of the sidecar and crouches over the music box",
- "c26": "the cub crouches over the music box; the mother walks over to him", "c28": "the moth has just left the icon; the mother now holds an empty frame",
- "c29": "the moth covers the sky; the mother holds the empty icon frame", "c37": "all four riding the war-trike, slowing in the mud",
- "c38": "the cub sits alone in the mud near the stopped trike", "c39": "the trike has stopped in the mud", "c40": "the bears sit slumped asleep against the trike wheels",
+# Physical handoff state at the START of a shot (= the previous shot's state_out). Keys: positions, held_props, prop_states, wardrobe, eye_state;
+# who-keys are cast ids plus the groups "bears" (big, she, cub) and "all" (big, she, cub, cat). The HANDOFF prompt text is generated from these fields.
+STATE_KEYS = ("positions", "held_props", "prop_states", "wardrobe", "eye_state")
+RIDING = {"positions": {"all": "riding the war-trike in their seats"}}
+STATE_IN = {
+ "c04": {"positions": {"bears": "in bed under the blanket, just woken"}},
+ "c05": {"positions": {"bears": "out of bed, standing on the floor near the den door"}},
+ "c06": {"positions": {"bears": "leaving the den through its door"}, "held_props": {"she": "the glowing moth icon at her chest"}, "wardrobe": {"big": "crossed bagel bandoliers"}},
+ "c08": {"positions": {"bears": "standing outside the den beside the war-trike"}, "held_props": {"she": "the moth icon"}, "prop_states": {"war-trike": "parked"}},
+ "c09": {"positions": {"big": "driving the war-trike", "she": "riding pillion behind him", "cub": "in the sidecar", "cat": "sitting backwards on the sidecar nose behind the Maxim gun"}, "held_props": {"she": "the moth icon"}},
+ "c10": RIDING, "c11": RIDING, "c12": RIDING, "c15": RIDING, "c18": RIDING, "c19": RIDING, "c20": RIDING, "c23": RIDING,
+ "c13": {"positions": {"bears": "sitting beside the war-trike"}, "prop_states": {"war-trike": "parked by the road"}},
+ "c14": {"positions": {"bears": "standing beside the war-trike"}, "prop_states": {"war-trike": "parked"}},
+ "c17": {"positions": {"bears": "standing beside the war-trike"}, "prop_states": {"war-trike": "parked"}},
+ "c24": {"positions": {"cub": "sitting in the sidecar"}, "prop_states": {"war-trike": "stopped"}},
+ "c25": {"positions": {"cub": "out of the sidecar, crouching over the music box"}},
+ "c26": {"positions": {"cub": "crouching over the music box", "she": "walking over to the cub"}},
+ "c28": {"held_props": {"she": "the empty icon frame"}, "prop_states": {"icon": "empty: the moth has just left it"}},
+ "c29": {"held_props": {"she": "the empty icon frame"}, "prop_states": {"icon": "empty", "moth": "covering the sky"}},
+ "c37": {"positions": {"all": "riding the war-trike, slowing in the mud"}},
+ "c38": {"positions": {"cub": "sitting alone in the mud near the war-trike"}, "prop_states": {"war-trike": "stopped"}},
+ "c39": {"prop_states": {"war-trike": "stopped in the mud"}},
+ "c40": {"positions": {"bears": "slumped against the war-trike wheels"}, "eye_state": {"bears": "closed, asleep"}},
 }
+WHO = {"big": "the father bear", "she": "the mother bear", "cub": "the cub", "cat": "the cat", "bears": "the bears", "all": "all four"}
+def state(sid):  # every key present (empty when unknown), so consecutive state_out/state_in compare key by key
+    st = STATE_IN.get(sid, {}); return {k: dict(st.get(k, {})) for k in STATE_KEYS}
+def handoff_text(st):
+    w = lambda d: "; ".join(f"{WHO.get(k, k)}: {v}" for k, v in d.items())
+    parts = [("WHERE", st["positions"]), ("HOLDING", st["held_props"]), ("PROPS", st["prop_states"]), ("WEARING", st["wardrobe"]), ("EYES", st["eye_state"])]
+    return " ".join(f"{label}: {w(d)}." for label, d in parts if d)
+# Framing per shot: size wide|medium|close|detail, height worms_eye|low|eye|high|birds_eye, view frontal|three_quarter|profile|from_behind|over_shoulder.
+# Defaults come from the camera instruction; FRAMING overrides them. BERLOGA 2 shot almost everything as eye-level frontal wides.
+FRAMING = {"c19": {"height": "low", "view": "profile"}}
+def framing(sid, instr):
+    i = instr.lower()
+    size = "detail" if "insert" in i else "close" if "close" in i else "medium" if "medium" in i else "wide"
+    f = {"size": size, "height": "low" if "low " in i else "eye", "view": "profile" if "side" in i else "frontal"}
+    f.update(FRAMING.get(sid, {})); return f
+FRAME_WORDS = {"wide": "a wide shot", "medium": "a medium shot", "close": "a close-up", "detail": "a detail insert", "worms_eye": "worm's-eye camera height",
+               "low": "low camera height", "eye": "eye-level camera height", "high": "high camera height", "birds_eye": "bird's-eye camera height",
+               "frontal": "frontal view", "three_quarter": "three-quarter view", "profile": "profile view", "from_behind": "seen from behind", "over_shoulder": "over-the-shoulder view"}
+# Plates take the start frame alone. An end (and mid) frame only for a same-composition change the model can't infer (autumn to winter).
+END_STATE_CHANGE = {"c40"}
+GRID = (1, 3, 5, 10, 12)  # fal h3-max lengths (s); fal returns at least ~0.1 s more (5 -> 5.167, 10 -> 10.125)
+REQ_DUR = {}              # per-shot override, e.g. {"c22": 3} or off-grid {"c02": 3.6}: fal takes 0.92-15 s; plate.py rounds up to Replicate's 4-15 whole s
+def grid_dur(sid, d): return REQ_DUR.get(sid) or next((g for g in GRID if g + 0.1 >= d + 0.5), GRID[-1])  # plate 0.5-1 s longer than the slot
 shots, rs = [], []
+NEXT = {S[i][0]: S[i + 1][0] for i in range(len(S) - 1)}
 for (sid, t0, t1, sb, cast, trike, sheets, cam, start, mid, end, act, vref) in S:
     d = round(t1 - t0, 3); who = "; ".join(CAST[c] for c in cast) + ("; " + PROPS_DESC if trike else "")
     who = who.strip("; ") or "no main characters; only tiny minimal figures if any"
@@ -249,26 +286,32 @@ for (sid, t0, t1, sb, cast, trike, sheets, cam, start, mid, end, act, vref) in S
     refs = [SHEET[s] for s in sheets] + STYLE_REFS
     if anchor and anchor != sid: refs = [f"keyframes/{anchor}_start.jpg"] + refs
     locnote = (f" LOCATION CONTINUITY: the first attached image is the approved frame of this same place ({LOC_NOTE[loc]}); keep the same place: its geography, set dressing, colours and the placement of fixed objects, BUT compose a NEW camera framing as described in SCENE (do not copy the anchor's composition or character poses)." if anchor and anchor != sid else (f" LOCATION: {LOC_NOTE[loc]}." if loc else ""))
-    R = R + (f" CONTINUITY FROM THE PREVIOUS SHOT: {HANDOFF[sid]}." if sid in HANDOFF else "") + locnote + (MOTH_RULE if mothy else "") + (SAMOVAR_RULE if samo else "") + (TRIKE_RULE if trike else "")
-    kf = f"{STYLE} SCENE: {start}. CAST (closed): {who}. {R}"
+    st_in, st_out = state(sid), state(NEXT.get(sid)); hand = handoff_text(st_in)
+    R = R + (f" CONTINUITY FROM THE PREVIOUS SHOT: {hand}" if hand else "") + locnote + (MOTH_RULE if mothy else "") + (SAMOVAR_RULE if samo else "") + (TRIKE_RULE if trike else "")
+    fr = framing(sid, cam[1]); frame_txt = ", ".join(FRAME_WORDS[fr[k]] for k in ("size", "height", "view"))
+    kf = f"{STYLE} SCENE: {start}. FRAMING: {frame_txt}. CAST (closed): {who}. {R}"
+    pin = sid in END_STATE_CHANGE; kf_mid = edit_kf = None
     edit = lambda change: (f"Edit the FIRST attached image, which is the start frame of this shot. Keep the exact same composition, camera framing, background, lighting, oil painting style, and the design, size and position of every character and object, "
                            f"EXCEPT for this change only: {change}. The other attached images are the character sheets; keep every character exactly on-model. {R}")
     off = 1 if (anchor and anchor != sid) else 0
     refnames = ("Image 1 is the approved frame of this location; " if off else "") + "; ".join(f"Image {i+1+off} is {SHEET_DESC[s]}" for i, s in enumerate(sheets))
-    motion = (f"A living naive OIL PAINTING on canvas in gentle motion: smooth glazed brushwork and canvas weave stay visible the whole time; characters move naturally but simply, like a painting coming to life; background layers drift in gentle parallax; nothing morphs, faces and designs stay exactly as painted. "
+    if pin: kf_mid, edit_kf = (edit(mid[1]) if mid else None), (edit(end) if end else None)
+    beats = act if len(act) <= 2 else [act[0], act[-1]]
+    motion = (f"A living naive OIL PAINTING on canvas in gentle motion: smooth glazed brushwork and canvas weave stay visible the whole time; characters move naturally but simply, like a painting coming to life; background layers drift in gentle parallax; faces and designs stay exactly as painted. "
               f"References: {refnames}; keep every character exactly on-model and in scale (father 1.0, mother 0.85, cub 0.5). "
-              
-              + f"SHOT: {start}. CAMERA: {cam[1]}. ONE CONTINUOUS MAIN ACTION, performed fully and visibly over the whole clip (real movement, not a dissolve): " + "; then ".join((act if len(act) <= 2 else [act[0], act[-1]])) + ". "
-              + (f"END STATE: {end}. " if end else "")
-              + ("FIRE: all fire stays flat Khokhloma ornament for the whole clip; it grows and curls like a painted ornament and never becomes realistic flames. " if any(k in (start + ' '.join(act) + (end or '')).lower() for k in ("fire", "flame", "burn", "blaze", "bomb", "rocket", "tracer")) else "")
-              + "NEVER: text, letters, signs with writing, extra characters, bare-headed bears, realistic fire, photorealism, 3D render, cartoon outlines, cut-out paper look, morphing faces.")
-    rs.append({"id": sid, "loc": loc, "anchor": anchor, "t0": t0, "t1": t1, "dur": d, "req_dur": max(3, min(15, int(-(-d // 1)))), "refs": refs, "sheets": sheets, "vref": vref,
-               "kf_start": kf, "kf_mid": edit(mid[1]) if mid else None, "mid_frac": mid[0] if mid else None, "kf_end": edit(end) if end else None, "motion": motion, "cast": cast, "trike": trike})
+
+              + f"SHOT: {start}. CAMERA: {cam[1]}. ONE CONTINUOUS MAIN ACTION, performed fully and visibly as real movement over the whole clip. " + beats[0][:1].upper() + beats[0][1:] + "".join(f". Then {b}" for b in beats[1:]) + ". "
+              + (f"End: {end}. " if end else "")
+              + ("FIRE: all fire stays flat Khokhloma ornament for the whole clip; it grows and curls like a painted ornament of scarlet and gold leaves. " if any(k in (start + ' '.join(act) + (end or '')).lower() for k in ("fire", "flame", "burn", "blaze", "bomb", "rocket", "tracer")) else "")
+              + "KEEP: every sign, banner and surface stays blank paint; only the closed cast appears; every bear wears his grey ushanka with the red star; fire stays flat Khokhloma ornament; every frame stays a hand-painted naive oil painting with soft brushwork and soft painted edges; faces hold their painted features.")
+    rs.append({"id": sid, "loc": loc, "anchor": anchor, "t0": t0, "t1": t1, "dur": d, "req_dur": grid_dur(sid, d), "refs": refs, "sheets": sheets, "vref": vref,
+               "kf_start": kf, "kf_mid": kf_mid, "mid_frac": mid[0] if (pin and mid) else None, "kf_end": edit_kf, "end_state_change": pin, "motion": motion, "cast": cast, "trike": trike,
+               "framing": fr, "state_in": st_in, "state_out": st_out})
     shots.append({"id": sid, "source_beat_ids": sb, "provenance_class": "explicit_text", "purpose": start[:140], "duration_seconds": d, "duration_source": "lyric_aligned",
-        "state_in": {"scene": sid, "season": "winter" if sid == "c41" else "autumn"}, "state_out": {"scene": sid, "season": "winter" if sid in ("c40", "c41") else "autumn"},
+        "state_in": {"scene": sid, "season": "winter" if sid == "c41" else "autumn", **st_in}, "state_out": {"scene": sid, "season": "winter" if sid in ("c40", "c41") else "autumn", **st_out}, "framing": fr,
         "prompt": {"closed_cast": cast, "prop_ids": ["war_trike"] if trike else [], "start": start, "camera": {"operation": cam[0], "instruction": cam[1]}, "action": act, "end": end or act[-1],
-                   "invariants": ["naive oil painting on canvas look", "characters on-model per sheets", "no text anywhere"], "forbid": ["text", "realistic fire", "bare-headed bears", "snow before c40"],
-                   "keyframes": {"start": kf, "mid": edit(mid[1]) if mid else None, "end": edit(end) if end else None}, "motion_prompt": motion, "references": refs, "motion_reference_video": vref},
+                   "invariants": ["naive oil painting on canvas look", "characters on-model per sheets", "every sign, banner and surface stays blank paint"], "near_misses": ["text", "realistic fire", "bare-headed bears", "snow before c40"],
+                   "keyframes": {"start": kf, "mid": kf_mid, "end": edit_kf}, "motion_prompt": motion, "references": refs, "motion_reference_video": vref},
         "qa": {"criteria": [{"id": f"{sid}-c1", "target": "start", "expected": start[:200], "severity": "major"},
                             {"id": f"{sid}-c2", "target": "action", "expected": act[-1], "severity": "critical"},
                             {"id": f"{sid}-c3", "target": "style", "expected": "naive oil painting look; characters on-model", "severity": "critical"},
@@ -285,9 +328,9 @@ project = {"schema_version": "1.1", "project_id": "berloga2", "title": "BERLOGA 
    "sound": {"music": {"id": "music", "description": "The user's song, unaltered; no lip-sync"}}},
  "source_beats": [{"id": k, "source": {"page": 1, "panel": k, "token_raw": k, "file": "source/scenario_ru_v2.txt"}, "summary": v} for k, v in BEATS.items()],
  "shots": shots,
- "assembly": {"shot_order": [s["id"] for s in shots], "expected_duration_seconds": 197.96, "continuity_keys": ["season"], "transition_policy": "mixed",
+ "assembly": {"shot_order": [s["id"] for s in shots], "expected_duration_seconds": 197.96, "continuity_keys": ["season", *STATE_KEYS], "transition_policy": "mixed",
               "transition_policy_rationale": "Hard cuts; scene detection undercounts look-alike painted shots, so cuts are verified by editorial timeline.",
-              "scene_boundaries_before": [{"shot_id": S[i][0], "from_scene": S[i - 1][0], "to_scene": S[i][0], "rationale": "Music-video cut on a lyric line.", "approved_by": "claude (director, author mode)", "preserve_keys": ["season"], "reset_keys": {}} for i in range(1, len(S))]},
+              "scene_boundaries_before": [{"shot_id": S[i][0], "from_scene": S[i - 1][0], "to_scene": S[i][0], "rationale": "Music-video cut on a lyric line.", "approved_by": "claude (director, author mode)", "preserve_keys": ["season", *STATE_KEYS], "reset_keys": {}} for i in range(1, len(S))]},
  "sound": {"classes": {"dialogue": {"disposition": "not_applicable", "rationale": "Music video."}, "vo": {"disposition": "not_applicable", "rationale": "No narration."},
    "foley": {"disposition": "intentionally_absent", "rationale": "The song stays unaltered."}, "sfx": {"disposition": "intentionally_absent", "rationale": "The song stays unaltered."},
    "ambience": {"disposition": "intentionally_absent", "rationale": "The song stays unaltered."}, "music": {"disposition": "present"}},
@@ -306,3 +349,12 @@ if P.exists():
 P.write_text(json.dumps(project, indent=1, ensure_ascii=False))
 (ROOT / "docs/shots.json").write_text(json.dumps(rs, indent=1, ensure_ascii=False))
 print(len(shots), "shots; mids", sum(1 for r in rs if r["kf_mid"]), "ends", sum(1 for r in rs if r["kf_end"]), "vrefs", sum(1 for r in rs if r["vref"]), "; requested seconds", sum(r["req_dur"] for r in rs))
+# coverage audit: runs of 3+ shots with the same (size, height, view), and source beats with no close-up or detail
+tri = [(r["id"], tuple(r["framing"][k] for k in ("size", "height", "view"))) for r in rs]; run = [tri[0]]
+for x in tri[1:] + [(None, None)]:
+    if x[1] == run[-1][1]: run.append(x); continue
+    if len(run) >= 3: print("COVERAGE run of", len(run), "x", "/".join(run[0][1]), ":", " ".join(i for i, _ in run))
+    run = [x]
+for b in BEATS:
+    sizes = {r["framing"]["size"] for r, row in zip(rs, S) if b in row[3]}
+    if sizes and not sizes & {"close", "detail"}: print("COVERAGE", b, "has no close-up or detail insert:", BEATS[b])

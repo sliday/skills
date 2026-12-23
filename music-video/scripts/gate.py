@@ -17,7 +17,7 @@ note = None
 if "--note" in args: i = args.index("--note"); note = args[i + 1]; args = args[:i] + args[i + 2:]
 if cmd == "approve":
     for kind in args:
-        rec = {"kind": kind, "verdict": "approved", "approved_by": REVIEWER, "approved_at": now(),
+        rec = {"kind": kind, "verdict": "approved", "approved_by": REVIEWER, "approver_type": "model", "approved_at": now(),
                "artifact_sha256": vp.approval_scope_sha256(proj, kind, P), "note": note or ""}
         proj["approvals"] = [a for a in proj["approvals"] if a.get("kind") != kind] + [rec]
         print("approved", kind, rec["artifact_sha256"][:12])

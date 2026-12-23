@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Replicate runner: create prediction, poll, download outputs, log job record.
-usage: rep.py <owner/model> <input.json|-> <out_prefix>"""
-import json, os, sys, time, urllib.request, pathlib, datetime
+usage: rep.py <owner/model> <input.json|-> <out_prefix>
+jobs/jobs.jsonl gets a "submitted" record right after creation and a "final" record at the end (count calls by "event": "final").
+Inputs are logged as sent: ints and lists stay, data: URIs are elided, prompts become a sha256 plus the path of the .in.json that holds them."""
+import json, os, sys, time, urllib.request, pathlib, datetime, hashlib
 TOK = os.environ["REPLICATE_API_TOKEN"]
 H = {"Authorization": f"Bearer {TOK}", "Content-Type": "application/json", "Prefer": "wait=5", "User-Agent": "gsb-pipeline/1.0 (python)"}
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -25,24 +27,47 @@ def to_uri(v):
     if isinstance(v, list): return [to_uri(x) for x in v]
     return v
 
-def run(model, inp, prefix):
+def log_input(raw, src):
+    def el(v):
+        if isinstance(v, str) and v.startswith("data:"): return f"<data URI, {len(v)} chars>"
+        if isinstance(v, list): return [el(x) for x in v]
+        if isinstance(v, dict): return {k: el(x) for k, x in v.items()}
+        return v
+    out = {}
+    for k, v in raw.items():
+        if "prompt" in k and isinstance(v, str): out[k + "_sha256"] = hashlib.sha256(v.encode()).hexdigest(); out[k + "_chars"] = len(v)
+        else: out[k] = el(v)
+    out["in_json"] = src; return out
+
+def log(rec):
+    with open(ROOT / "jobs/jobs.jsonl", "a") as f: f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+def run(model, inp, prefix, src=None):
+    if not src or src == "-":  # stdin input: keep a copy so the logged prompt hash resolves
+        src = prefix + ".in.json"; pathlib.Path(src).parent.mkdir(parents=True, exist_ok=True); pathlib.Path(src).write_text(json.dumps(inp, ensure_ascii=False))
+    logged = log_input(inp, src); base = {"provider": "replicate", "model": model, "prefix": prefix}
     inp = {k: to_uri(v) for k, v in inp.items()}
-    m = req(f"https://api.replicate.com/v1/models/{model}")
-    if m.get("latest_version") and m["owner"] not in ("google","openai","kwaivgi","bytedance","minimax","black-forest-labs","elevenlabs","runwayml","xai"):
-        p = req("https://api.replicate.com/v1/predictions", {"version": m["latest_version"]["id"], "input": inp})
-    else:
-        try: p = req(f"https://api.replicate.com/v1/models/{model}/predictions", {"input": inp})
-        except SystemExit as ex:
-            if "HTTP 404" not in str(ex) or not m.get("latest_version"): raise
+    pid = None
+    try:
+        m = req(f"https://api.replicate.com/v1/models/{model}")
+        if m.get("latest_version") and m["owner"] not in ("google","openai","kwaivgi","bytedance","minimax","black-forest-labs","elevenlabs","runwayml","xai"):
             p = req("https://api.replicate.com/v1/predictions", {"version": m["latest_version"]["id"], "input": inp})
-    pid = p["id"]; t0 = time.time()
-    while p["status"] not in ("succeeded", "failed", "canceled"):
-        time.sleep(4); p = req(f"https://api.replicate.com/v1/predictions/{pid}")
-        if time.time() - t0 > float(os.environ.get("REP_TIMEOUT", 1800)):
-            req(f"https://api.replicate.com/v1/predictions/{pid}/cancel", {}); p["status"] = "failed"; p["error"] = "watchdog timeout, canceled"; break
-    rec = {"ts": datetime.datetime.now().isoformat(), "model": model, "id": pid, "status": p["status"],
-           "prefix": prefix, "error": p.get("error"), "metrics": p.get("metrics"),
-           "input": {k: (v[:300] if isinstance(v, str) and not v.startswith("data:") else "<file>") for k, v in inp.items()}}
+        else:
+            try: p = req(f"https://api.replicate.com/v1/models/{model}/predictions", {"input": inp})
+            except SystemExit as ex:
+                if "HTTP 404" not in str(ex) or not m.get("latest_version"): raise
+                p = req("https://api.replicate.com/v1/predictions", {"version": m["latest_version"]["id"], "input": inp})
+        pid = p["id"]; t0 = time.time()
+        log({"ts": datetime.datetime.now().isoformat(), "event": "submitted", **base, "id": pid, "input": logged})
+        while p["status"] not in ("succeeded", "failed", "canceled"):
+            time.sleep(4); p = req(f"https://api.replicate.com/v1/predictions/{pid}")
+            if time.time() - t0 > float(os.environ.get("REP_TIMEOUT", 1800)):
+                req(f"https://api.replicate.com/v1/predictions/{pid}/cancel", {}); p["status"] = "failed"; p["error"] = "watchdog timeout, canceled"; break
+    except SystemExit as ex:  # HTTP errors (401, 402, 403, 422...) still leave a final record
+        log({"ts": datetime.datetime.now().isoformat(), "event": "final", **base, "id": pid, "status": "failed", "error": str(ex)[:500], "input": logged, "files": []})
+        raise
+    rec = {"ts": datetime.datetime.now().isoformat(), "event": "final", **base, "id": pid, "status": p["status"],
+           "error": p.get("error"), "metrics": p.get("metrics"), "input": logged}
     out = p.get("output"); files = []
     if p["status"] == "succeeded":
         urls = out if isinstance(out, list) else [out]
@@ -55,11 +80,11 @@ def run(model, inp, prefix):
         if not files: 
             fn = prefix + ".json"; json.dump(out, open(fn, "w"), indent=1); files.append(fn)
     rec["files"] = files
-    with open(ROOT / "jobs/jobs.jsonl", "a") as f: f.write(json.dumps(rec) + "\n")
+    log(rec)
     print(json.dumps({"id": pid, "status": p["status"], "files": files, "error": p.get("error")}))
     return rec
 
 if __name__ == "__main__":
     model, src, prefix = sys.argv[1:4]
     inp = json.load(sys.stdin if src == "-" else open(src))
-    run(model, inp, prefix)
+    run(model, inp, prefix, src)
