@@ -1,6 +1,6 @@
 ---
 name: ui-capitalization
-version: 1.0.0
+version: 1.1.0
 description: "Use when UI text mixes cases and needs one rule: Log in vs Log In, First Name vs First name. Picks one of three capitalization modes, applies it per element type, and locks a regional English (US, UK, Canadian, Australian, New Zealand) so spelling and punctuation match the case choice."
 author: Sliday
 license: MIT
@@ -49,7 +49,7 @@ Never open with a rewrite. A codebase already leans one way, and the cheapest co
 
 ## Step 1: Audit first
 
-Measure the current split before proposing a rule.
+Measure the current split before proposing a rule. `scripts/` below means the folder inside this skill: run the script by its full path from the project root.
 
 ```bash
 # What does this codebase already do?
@@ -66,15 +66,17 @@ python3 scripts/capcheck.py --mode hybrid --locale en-GB \
 - Which exact strings contradict it?
 - Which strings exist in two casings at once ("Log in" and "Log In" both shipped)?
 
+A string that fits both styles ("Save") counts as `either` and does not move the split. One that fits neither ("Turn On the lights") counts as `mixed`.
+
 Report the counts. A 60/40 split is a decision to make. A 95/5 split is a cleanup, and proposing the losing mode wastes the team's time.
 
 With `--mode` set, the script reports errors (mode conformance, duplicate casings, ALL CAPS, trailing periods) and warnings (locale spelling, honorifics, date order). It exits 1 on any error, so it works as a CI gate or a pre-commit hook. Add `--strict` to fail on warnings too, once the locale is settled and you want spelling drift blocked as well.
 
-It reads JSON and YAML i18n files (YAML needs PyYAML, and says so when missing) or newline-delimited text on stdin. ICU plural and select forms are stripped whole, so `{n, plural, one {# file} other {# files}}` contributes no words. A file named for another language (`fr.json`, `pt_BR.yml`) gets the language-neutral checks only: title case is an English convention, and applying it to French copy would be wrong.
+It reads JSON and YAML i18n files (YAML needs PyYAML, and says so when missing) or newline-delimited text on stdin. Plain text carries no message IDs, so short lines come back `unclassified` and only the shape checks run. It exits 2 when any input is missing, malformed, or in another format (`.po`, `.strings`, `.xml`, `.ts`): convert those to JSON with their message IDs first. ICU plural and select forms are stripped whole, so `{n, plural, one {# file} other {# files}}` contributes no words. A file named for another language (`fr.json`, `pt_BR.yml`, `fr/common.json`) gets the language-neutral checks only: title case is an English convention, and applying it to French copy would be wrong.
 
 Two things it cannot know, and you must supply:
 
-- **Brand names.** Pass `--allow brands.txt`, one term per line. The script learns proper nouns from repeated mid-sentence capitals, which misses any brand that only ever opens a string.
+- **Brand names.** Pass `--allow brands.txt`, one term per line, phrases included (`Acme Cloud`). The script learns proper nouns from repeated mid-sentence capitals, which misses any brand that only ever opens a string.
 - **Which element a key really renders as.** It reads message IDs (`.button`, `.description`, `.label`) and string shape. Anything it cannot place is reported as `unclassified` for you to review, never silently judged.
 
 ## Step 2: Pick a mode
@@ -179,7 +181,7 @@ Two hard bans, accessibility issues before they are style issues:
 - The English file is the source of truth for casing. Do not push title case into other locale files as a requirement. Most languages capitalize only the first word and proper nouns, so a translated title-case string is wrong in the target language.
 - Keep casing out of message IDs. `documentsList.pageLimitExceeded.message` describes position, not style.
 - When a string is assembled from parts, case the assembled result, not each fragment.
-- Placeholders (`{count}`, `%s`, `<b>`) are not words. Strip them before deciding the first word, and never let a placeholder become the capitalized opener.
+- Placeholders (`{count}`, `%s`, `<b>`) are not words. A placeholder holds its position: in `{name} invited you` the opener is the name, so `invited` stays lowercase.
 - Writing docs about the UI is a separate rule from the UI itself: reference an onscreen element exactly as it appears onscreen, and if it appears in all caps or all lowercase, use title case when naming it in prose.
 
 ## Security boundaries

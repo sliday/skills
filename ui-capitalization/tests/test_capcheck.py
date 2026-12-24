@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests for capcheck. Run: python3 tests/test_capcheck.py (or with pytest)."""
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -139,6 +141,50 @@ def test_non_english_file_skips_case_rules_keeps_neutral_ones():
     assert "all-caps" in found           # language neutral
 
 
+def test_language_from_folder_and_suffix():
+    assert not cc.is_english_source("locales/fr/common.json")
+    assert not cc.is_english_source("i18n/messages.de.json")
+    assert cc.is_english_source("locales/en/common.json")
+    assert cc.is_english_source("locales/en/ui.json")  # ui is not a language
+
+
+def test_non_english_file_gets_no_english_spelling():
+    items = [("fr/common.json", "a.title", "Centre de support")]
+    assert run(items, locale="en-US") == []
+
+
+# -- word position ----------------------------------------------------------
+
+def test_placeholder_holds_its_position():
+    for text in ["{name} invited you", "%{count} files selected", "{icon} Save changes",
+                 "<0>Read</0> the guide"]:
+        assert cc.sentence_case_errors(text, set(), ALLOW) == [], text
+    for text in ["Share with {name}", "Hello ${name}", "Open %1$@ Now",
+                 "$t(common.app) Settings", "Terms & Conditions", "Learn More \u2192",
+                 "Storage: The Basics"]:
+        assert title_ok(text), text
+    assert not title_ok("Share With {name} Now")
+
+
+def test_sentence_case_always_capital_words():
+    for text in ["Yes, I agree", "Yes, I'm over 18", "Renews on Monday",
+                 "Opens at 9 a.m. on weekdays", "Note: your file is ready",
+                 "Contact Dr. Smith today"]:
+        assert cc.sentence_case_errors(text, set(), ALLOW) == [], text
+
+
+def test_allow_accepts_a_phrase():
+    allow = {"Acme Cloud", "acme cloud"}
+    assert cc.sentence_case_errors("Open Acme Cloud now", set(), allow) == []
+    assert cc.sentence_case_errors("Open Acme Cloud Now", set(), allow) != []
+
+
+def test_title_cased_prose_is_not_evidence_of_names():
+    items = [("f", "a.description", "Upload Your Documents To Get Started With The App"),
+             ("f", "b.description", "Share Your Documents With The Whole Team Right Now")]
+    assert cc.learn_proper_nouns(items, ALLOW) == set()
+
+
 # -- classification ---------------------------------------------------------
 
 def test_classify():
@@ -156,6 +202,19 @@ def test_key_last_segment_wins():
     assert cc.classify("billing.banner.title", "Payment Required") == "chrome"
     assert cc.classify("billing.banner.description", "Pick a plan") == "prose"
     assert cc.classify("card.header.button", "Add Item") == "chrome"
+
+
+def test_short_hints_match_whole_words():
+    assert cc.classify("settings.color", "Accent color") == "unknown"
+    assert cc.classify("x.transactionId", "Transaction number") == "unknown"
+    assert cc.classify("x.saveBtn", "Save changes") == "chrome"
+    assert cc.classify("tabs.home", "Home") == "chrome"
+
+
+def test_container_key_does_not_ban_a_period():
+    items = [("f", "form.password.help", "Use 8 characters."),
+             ("f", "step1.text", "Upload a file.")]
+    assert run(items) == []
 
 
 def test_multi_sentence_prose_passes():
@@ -203,6 +262,18 @@ def test_duplicate_casing():
     assert "duplicate-casing" in rules(run(items))
 
 
+def test_casings_the_mode_asks_for_do_not_collide():
+    items = [("f", "a.label", "Email address"), ("f", "b.header", "Email Address")]
+    assert run(items, mode="hybrid") == []
+    assert "duplicate-casing" in rules(run(items, mode="sentence"))
+
+
+def test_date_format_is_not_all_caps():
+    items = [("f", "a.placeholder", "MM/DD/YYYY")]
+    assert run(items, locale="en-US") == []
+    assert rules(run(items, locale="en-GB")) == {"locale-date"}
+
+
 def test_all_caps_and_trailing_period():
     items = [("f", "a.button", "SAVE CHANGES"), ("f", "b.button", "Save Changes.")]
     found = rules(run(items))
@@ -242,6 +313,14 @@ def test_australian_takes_ise():
     assert "organise" in detail
 
 
+def test_shared_inflections_and_common_ize_words():
+    for text, locale in [("Licensed to your team", "en-GB"), ("Order fulfilled", "en-GB"),
+                         ("Run your analyses", "en-US")]:
+        assert run([("f", "a.description", text)], locale=locale) == [], text
+    assert run([("f", "a.description", "Optimize your site")], locale="en-GB")
+    assert run([("f", "a.description", "Optimize your site")], locale="en-CA") == []
+
+
 def test_honorific_period():
     items = [("f", "a.description", "Contact Dr. Smith")]
     assert "locale-punctuation" in rules(run(items, locale="en-GB"))
@@ -265,6 +344,47 @@ def test_strict_promotes_warnings_to_failure():
         assert cc.main(["--mode", "sentence", "--locale", "en-GB", "--quiet", path]) == 0
         assert cc.main(["--mode", "sentence", "--locale", "en-GB", "--strict",
                         "--quiet", path]) == 1
+
+
+def test_unread_input_is_not_a_pass():
+    with tempfile.TemporaryDirectory() as tmp:
+        def write(name, body):
+            path = os.path.join(tmp, name)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(body)
+            return path
+        good = write("good.json", '{"a": {"button": "Save"}}')
+        assert cc.main(["--mode", "hybrid", "--quiet", good]) == 0
+        for bad in (write("bad.json", '{"a":'), write("en.po", 'msgid "Save"'),
+                    os.path.join(tmp, "missing.json")):
+            assert cc.main(["--mode", "hybrid", "--quiet", good, bad]) == 2, bad
+
+
+def test_detect_json_is_valid_and_lists_exceptions():
+    data = {"a": {"button": "Save"}, "b": {"button": "Log In"}, "c": {"button": "Add New Item"},
+            "d": {"button": "Add file"}, "e": {"button": "Sign Out"}, "f": {"button": "Cancel"}}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "en.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            assert cc.main(["--detect", "--json", path]) == 0
+    out = json.loads(buf.getvalue())
+    assert out["distribution"]["chrome_either"] == 2  # one-word buttons show no style
+    assert out["lean"].startswith("title-first")
+    assert [f["text"] for f in out["findings"]] == ["Add file"]
+
+
+def test_metadata_formats():
+    with tempfile.TemporaryDirectory() as tmp:
+        intl = os.path.join(tmp, "intl.json")
+        chrome = os.path.join(tmp, "_locales", "en", "messages.json")
+        os.makedirs(os.path.dirname(chrome))
+        for path, field in ((intl, "defaultMessage"), (chrome, "message")):
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"saveButton": {field: "Save Changes", "description": "Note"}}, fh)
+            assert cc.load([path], False)[0] == [(path, "saveButton", "Save Changes")]
 
 
 def test_main_exit_codes():
