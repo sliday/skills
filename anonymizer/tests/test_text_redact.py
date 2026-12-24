@@ -71,6 +71,31 @@ class TextTests(unittest.TestCase):
         self.assertIn('/home/[REDACTED]/project/readme.md', output)
         self.assertIn('C:\\Users\\[REDACTED]\\project\\readme.md', output)
 
+    def test_home_path_forms_and_public_urls(self):
+        for text, expected in [
+                ('Run it from /Users/alice.', 'Run it from /Users/[REDACTED].'),
+                ('cd /home/alice && ls', 'cd /home/[REDACTED] && ls'),
+                ('C:\\Users\\Alice Smith\\a.txt', 'C:\\Users\\[REDACTED]\\a.txt'),
+                ('{"p":"C:\\\\Users\\\\alice\\\\app"}', '{"p":"C:\\\\Users\\\\[REDACTED]\\\\app"}'),
+                ('See https://example.com/home/about now', 'See https://example.com/home/about now')]:
+            self.assertEqual(m.redact(text, m.detect_spans(text, engine='patterns'))[0], expected)
+
+    def test_identifiers_inside_a_path_tail_are_masked(self):
+        for private in ('jane@example.com', '123-45-6789', '+14155550124'):
+            text = '/Users/alice/mail/' + private + '/notes.txt'
+            for level in m.LEVELS:
+                self.assertEqual(m.redact(text, m.detect_spans(text, level, engine='patterns'))[0],
+                                 '/Users/[REDACTED]/mail/[REDACTED]/notes.txt')
+        text = '/Users/alice/clients/Jane Smith/contract.pdf'
+        start = text.index('Jane Smith')
+        with patch.object(m, 'model_spans', return_value=[(start, start + 10)]):
+            self.assertNotIn('Jane Smith', m.redact(text, m.detect_spans(text))[0])
+
+    def test_literals_match_accent_forms_and_line_wraps(self):
+        for text in ('Hi Jose\u0301 Smith.', 'Hi Jos\u00e9\nSmith.', 'Hi Jos\u00e9\u00a0Smith.'):
+            spans = m.detect_spans(text, engine='patterns', literals=['Jos\u00e9 Smith'])
+            self.assertEqual(m.redact(text, spans)[0], 'Hi [REDACTED].')
+
     def test_bioes_expansion_before_threshold(self):
         entities = [
             dict(entity='B-private_person', start=0, end=5, score=.97),

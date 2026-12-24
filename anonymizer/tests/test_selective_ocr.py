@@ -35,6 +35,10 @@ class SelectiveTests(unittest.TestCase):
         self.assertEqual(text, 'é &\n')
         self.assertEqual(words[1]['start'], 2)
         self.assertEqual(words[1]['end'], 3)
+    def test_every_tesseract_line_class_is_read(self):
+        for name in ('ocr_line', 'ocr_header', 'ocr_caption', 'ocr_textfloat'):
+            data = f'''<html><span class="{name}"><span class="ocrx_word" title="bbox 0 0 10 10"><span class="ocrx_cinfo" title="x_bboxes 0 0 10 10">A</span></span></span></html>'''
+            self.assertEqual(s.parse_hocr(data, (100, 20))[0], 'A\n')
     def test_low_preserves_unselected_pixels(self):
         with tempfile.TemporaryDirectory() as d:
             source, output = Path(d) / 'in.png', Path(d) / 'out.png'

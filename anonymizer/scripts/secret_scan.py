@@ -15,7 +15,9 @@ SUPPLEMENTAL = [
     r'(?<![\w-])(?:sk-(?:proj-|svcacct-|ant-[A-Za-z0-9_-]*?)?|r8_|hf_|github_pat_|gh[pousr]_)[A-Za-z0-9_-]{16,}',
     r'(?i)\b(?:bearer|basic)\s+(?P<value>[A-Za-z0-9._~+/=-]{8,})',
     r'-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----',
-    r'''(?ix)\b(?:[a-z0-9]+[_-])*(?:api[_ -]?key|access[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|client[_ -]?secret|password|passwd|secret|token)\b["']?\s*(?::|=|\bis\b)\s*(?:"(?P<double>[^"\r\n]+)"|'(?P<single>[^'\r\n]+)'|(?P<bare>[^\s,"';\]}]+))''',
+    r'''(?ix)\b(?:[a-z0-9]+[_-])*(?:api[_ -]?key|access[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|client[_ -]?secret|password|passwd|(?<=_)(?:pass|pwd)|secret|token)\b["']?\s*(?::|=|\bis\b)\s*(?:"(?P<double>[^"\r\n]+)"|'(?P<single>[^'\r\n]+)'|(?P<bare>[^\s,"';\]}]+))''',
+    # Password in a connection string or URL: scheme://user:password@host
+    r'(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]*:(?P<userinfo>[^\s/@]+)@',
 ]
 
 
@@ -31,6 +33,8 @@ def supplemental_spans(text, *, syntax=False):
                 # Sentence delimiters, not the punctuation inside a quoted password.
                 while end > start and text[end - 1] in '.,;:!?)]}':
                     end -= 1
+            if syntax and group == 'userinfo':
+                continue  # the user name before the colon may be personal
             if syntax:
                 spans.extend((a, b) for a, b in ((match.start(), start), (end, match.end())) if a < b)
             elif start < end:

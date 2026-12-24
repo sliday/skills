@@ -1,6 +1,6 @@
 ---
 name: anonymizer
-version: 1.1.1
+version: 1.2.0
 author: Sliday
 license: MIT
 description: "Use when anonymizing text or images. Selective local PII and API-key masking, low–high coverage, context preserved by default."
@@ -49,7 +49,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 brew install gitleaks tesseract  # macOS; use native packages on other platforms
 ```
 
-Use the actual installed skill directory if different. Gitleaks is required even with `--engine patterns`. Python 3.12 and Gitleaks 8.30.1 were tested. After a first model run, use `--offline` to require cached weights. Never enable `trust_remote_code=True` or silently fall back from a failed model.
+Use the actual installed skill directory if different. Gitleaks is required even with `--engine patterns`. Python 3.12 and Gitleaks 8.30.1 were tested. After a first model run, use `--offline` to require cached weights. The commands below use it: if text redaction fails with `OSError`, the weights are not cached, so run once without `--offline`; `RuntimeError` usually means Gitleaks is not on `PATH`. The image script hides the error type, so test the same setup with a small synthetic text file. Never enable `trust_remote_code=True` or silently fall back from a failed model.
 
 Before sensitive work, when public-network access is permitted, refresh current rules and test:
 
@@ -71,7 +71,7 @@ Go/RE2 rules are executed with Gitleaks, not mistranslated into Python. Redactio
 
 Use `--level medium` or `--level high` explicitly. Pass a private JSON array via `--extra-literals /private/literals.json` for additional exact strings; do not put private values in command arguments. Pattern-only mode is explicitly limited and cannot reliably recognize names/addresses.
 
-The model uses bounded overlapping windows and Unicode offsets. Its decoding policy is not the reference constrained Viterbi implementation: never transfer OpenAI benchmark figures to this helper. Check whole identifiers are removed and useful context survives, including punctuation and field labels. No detected spans is not a guarantee of safety.
+The model uses bounded overlapping windows and Unicode offsets. Its decoding policy is not the reference constrained Viterbi implementation: never transfer OpenAI benchmark figures to this helper. Check whole identifiers are removed and useful context survives, including punctuation and field labels. The model often misses names inside file names (`Jane_Doe_CV.pdf`); pass those as literals. No detected spans is not a guarantee of safety.
 
 ### 4. Images: selective by default
 
@@ -80,7 +80,7 @@ The model uses bounded overlapping windows and Unicode offsets. Its decoding pol
   --input /private/screenshot.png --output /private/redacted.png --level low --offline
 ```
 
-Low/medium: local Tesseract hOCR reconstructs text and **character-level geometry**, the text detector finds PII/secret spans, and only matching character regions are covered. This can hide a username within a path while retaining the rest of the path. OCR misreads can still defeat detection; never infer a safe result from a low mask count.
+Low/medium: local Tesseract hOCR reconstructs text and **character-level geometry**, the text detector finds PII/secret spans, and only matching character regions are covered. This can hide a username within a path while retaining the rest of the path. OCR misreads can still defeat detection, and OCR can split a long key in small text and leave its last characters visible, so look at both ends of every mask; never infer a safe result from a low mask count.
 
 Default padding: low 1 px, medium 2 px, high 4 px. Enlarge via `--padding` if anti-aliased glyph edges remain visible. Masks are solid and fully opaque, never blur/pixelation. Output is a fresh metadata-free RGB PNG, with EXIF orientation applied and alpha flattened. Multi-frame images are rejected. PDFs, hidden document text, layered source files and video require separate workflows.
 
@@ -104,7 +104,7 @@ For visual review, prefer local inspection. Do not send originals to hosted visi
 
 ### 5. Optional cloud cosmetic editing
 
-Replicate `openai/gpt-image-2.5-sunburst` is optional, not required for redaction. Load companion `replicate-gpt-image-2` for advanced editing and verify current schema. Only send an already-redacted, reviewed PNG with explicit consent for that artifact/provider. Missed details may still be present; explain the risk.
+Replicate `openai/gpt-image-2.5-sunburst` is optional, not required for redaction. For advanced editing, load the companion `replicate-gpt-image-2` skill if you have it (this repository does not include it), and verify the current schema. Only send an already-redacted, reviewed PNG with explicit consent for that artifact/provider. Missed details may still be present; explain the risk.
 
 ```bash
 .venv/bin/python scripts/replicate_finish.py \

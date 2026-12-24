@@ -21,7 +21,7 @@ def parse_hocr(data, size):
     root = ET.fromstring(data)
     parts, words, cursor = [], [], 0
     for line in root.iter():
-        if line.attrib.get('class') not in ('ocr_line', 'ocrx_line', 'ocr_header'):
+        if line.attrib.get('class') not in ('ocr_line', 'ocrx_line', 'ocr_header', 'ocr_caption', 'ocr_textfloat'):
             continue
         line_words = [node for node in line.iter() if node.attrib.get('class') == 'ocrx_word']
         for node in line_words:
