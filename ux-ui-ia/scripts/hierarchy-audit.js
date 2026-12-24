@@ -75,7 +75,11 @@
   if (solids.length > 1) flag('competing-primaries', `${solids.length} solid buttons in view: ${solids.map(b => short(b.innerText || b.value || '')).join(' | ')}. Keep one; make the others outline or text.`);
   if (!all.length) flag('nothing-measured', 'No text in view, so this is not a pass. Wait for the page to load, or run inside the frame that holds the content.');
   const fields = [...scope.querySelectorAll('input, select, textarea')].filter(f => !/^(hidden|submit|button|reset|image)$/.test(f.type) && seen(f)).length;
-  const big = all.filter(t => !/^\D{0,4}\d/.test(t.text)).reduce((m, t) => (t.size > (m?.size ?? 0) ? t : m), null); // a big number is a value, not a title; markup can't tell, many titles are plain divs
+  const isValue = (t) => { // "$4,200", "12 days", "USD 300"; not "Top 10 films" or "100 days of code"
+    const digits = (t.match(/\p{N}/gu) || []).length, letters = (t.match(/\p{L}/gu) || []).length;
+    return digits > 0 && (digits >= letters || (/^\P{L}*\p{N}/u.test(t) && letters <= 5));
+  };
+  const big = all.filter(t => !isValue(t.text)).reduce((m, t) => (t.size > (m?.size ?? 0) ? t : m), null); // a big number is a value, not a title; markup can't tell, many titles are plain divs
   if (fields >= 3 && big?.size >= 48 && innerWidth >= 768) flag('title-over-task', `"${short(big.text)}" is ${big.size}px above ${fields} fields. On a working screen the first step leads: keep the title under about 40px.`);
   if (weak.length) flag('weak-primary', `Solid button close to its background: ${weak.join(', ')}. Aim for 3:1.`);
   if (body.length >= 8 && tones.length < 2) flag('no-quiet-text', 'All neutral text has about the same contrast. Give support text and metadata a lighter tone (4.5:1 or more).');
