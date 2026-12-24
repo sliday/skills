@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import unittest
 from pathlib import Path
 
@@ -286,6 +288,32 @@ class TextSortAndDealTests(unittest.TestCase):
         finally:
             wolt._get = original
         self.assertEqual(negative["checked_venues"], 1)
+
+    def test_first_order_spellings(self):
+        for title in ("-20% on your 1st order", "First order deal"):
+            self.assertTrue(wolt.describe_discount({"description": {"title": title}}, {}, "EUR")["new_users_only"])
+
+    def test_coord_rejects_out_of_range(self):
+        for text in ("999", "nan"):
+            with self.assertRaises(ValueError):
+                wolt.coord(text)
+
+    def test_deals_exit_code_when_every_venue_is_refused(self):
+        page = {"sections": [{"items": [{"venue": {"name": "V", "slug": "v", "online": True, "currency": "EUR",
+                                                  "promotions": [{"campaign_id": "1", "text": "10%"}]}}]}]}
+
+        def fake_get(url):
+            if "/v1/pages/" in url:
+                return page
+            raise wolt.WoltError("HTTP 403", 403)
+
+        original, wolt._get = wolt._get, fake_get
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(wolt.main(["deals", "--lat", "1", "--lon", "1"]), 2)
+        finally:
+            wolt._get = original
+        self.assertIn("checked the 0 ", out.getvalue())
 
 
 if __name__ == "__main__":

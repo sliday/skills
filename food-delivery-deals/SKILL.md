@@ -1,6 +1,6 @@
 ---
 name: food-delivery-deals
-version: 2.3.0
+version: 2.3.1
 description: Use when finding food or grocery deals on delivery apps (Wolt, Uber Eats, Glovo, Bolt Food, foodora, foodpanda, efood, Just Eat, Lieferando, Pyszne.pl, Deliveroo, Grab) in a city. Finds real restaurant discounts and their conditions, menu prices, the cheapest grocery basket, and the same order compared across apps, read-only and without an account.
 author: "Stas Kulesh from Sliday"
 license: MIT

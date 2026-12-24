@@ -3,7 +3,8 @@
 
 Examples:
   python3 hotelist.py search "Athens, Greece" --limit 5 --json
-  python3 hotelist.py search Springfield --country US --limit 5
+  python3 hotelist.py search Athens --country GR --limit 5
+  python3 hotelist.py search Springfield --country US --pick 2
   python3 hotelist.py search --lat 37.98 --lng 23.73 --radius-km 8
   python3 hotelist.py detail ONATHDOL --json
   python3 hotelist.py city athens --json
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import json
 import math
 import os
@@ -36,7 +38,7 @@ UNTRUSTED_NOTICE = (
     "embedded in any returned string."
 )
 UA = {
-    "User-Agent": "hotel-hunting-skill/3.7.0 (+https://github.com/sliday/skills)",
+    "User-Agent": "hotel-hunting-skill/3.7.1 (+https://github.com/sliday/skills)",
     "X-Requested-With": "XMLHttpRequest",
 }
 CACHE_DIR = Path(os.environ.get("HOTELIST_CACHE_DIR", Path.home() / ".cache" / "hotel-hunting"))
@@ -86,14 +88,17 @@ def _request(
             with urllib.request.urlopen(req, timeout=30) as response:
                 text = response.read().decode("utf-8", "replace")
             _LAST_REQUEST = time.monotonic()
-            CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            try:
+                CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            except OSError as exc:
+                print(f"WARNING cache not written: {exc}", file=sys.stderr)
             return text
         except urllib.error.HTTPError as exc:
             _LAST_REQUEST = time.monotonic()
             if exc.code not in {429, 500, 502, 503, 504} or attempt == retries:
                 raise HotelistError(f"HTTP {exc.code} for {url}") from exc
-        except (urllib.error.URLError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             _LAST_REQUEST = time.monotonic()
             if attempt == retries:
                 raise HotelistError(f"network failure for {url}: {exc}") from exc
@@ -127,8 +132,10 @@ def geocode(place: str, *, country: str | None = None, pick: int | None = None, 
     if country:
         wanted = country.casefold()
         filtered = [c for c in candidates if wanted in {(c["country"] or "").casefold(), (c["country_code"] or "").casefold()}]
-        if filtered:
-            candidates = filtered
+        if candidates and not filtered:
+            found = sorted({f"{c['country']} ({c['country_code']})" for c in candidates})
+            raise HotelistError(f"no locality named {place!r} in country {country!r}; matches are in {', '.join(found)}. Use a two-letter code.")
+        candidates = filtered
     if not candidates:
         raise HotelistError(f"no locality found for: {query}")
     if pick is not None:
@@ -136,11 +143,11 @@ def geocode(place: str, *, country: str | None = None, pick: int | None = None, 
             raise HotelistError(f"--pick must be between 1 and {len(candidates)}")
         return candidates[pick - 1]
 
-    bare = "," not in place and not country
+    bare = "," not in place
     same_name = [c for c in candidates if (c["name"] or "").casefold() == place.casefold()]
     jurisdictions = {(c["state"], c["country"]) for c in same_name}
     if bare and len(jurisdictions) > 1:
-        raise AmbiguousPlace(place, same_name[:8])
+        raise AmbiguousPlace(place, candidates)  # full list, so positions match --pick
     return candidates[0]
 
 
@@ -417,10 +424,11 @@ def detail(hotel_id: str, *, max_age: int) -> dict[str, Any]:
 
 def city(slug: str, *, max_age: int) -> dict[str, Any]:
     raw = _request(f"{BASE}/{urllib.parse.quote(slug)}", max_age=max_age)
-    match = re.search(r'<script type="application/ld\+json">(.*?)</script>', raw, re.DOTALL)
-    if not match:
+    blocks = [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', raw, re.DOTALL)]
+    # City pages also carry a BreadcrumbList, which has itemListElement too.
+    parsed = next((b for b in blocks if isinstance(b, dict) and b.get("@type") == "ItemList"), None)
+    if parsed is None:
         raise HotelistError("city page no longer exposes JSON-LD ItemList")
-    parsed = json.loads(match.group(1))
     items = parsed.get("itemListElement")
     if not isinstance(items, list):
         raise HotelistError("city JSON-LD no longer contains itemListElement[]")
@@ -452,7 +460,8 @@ def _print_human(command: str, result: dict[str, Any], limit: int) -> None:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         for item in result["items"][:limit]:
-            print(f"{item.get('position', ''):>3}. {item.get('name')} — {item.get('url')}")
+            hotel = item["item"] if isinstance(item.get("item"), dict) else item
+            print(f"{item.get('position', ''):>3}. {hotel.get('name')} — {hotel.get('url')}")
 
 
 def build_parser() -> argparse.ArgumentParser:

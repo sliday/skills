@@ -205,6 +205,19 @@ class CliAndNetworkTests(unittest.TestCase):
         self.assertIn("Chrome/", request.get_header("User-agent"))
         self.assertEqual(urlopen.call_args.kwargs["timeout"], 30)
 
+    def test_read_timeout_is_a_clean_error(self):
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.side_effect = TimeoutError("read timed out")
+        with patch.object(jet.time, "sleep"), patch.object(jet.urllib.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(jet.JetError, "read timed out"):
+                jet._get("https://example.test")
+
+    def test_empty_result_says_why(self):
+        for data, text in ((fixture(), "3 venues listed here"), ({"restaurants": []}, "No venues listed")):
+            with patch.object(jet, "_get", return_value=data), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(jet.main(["venues", "pl", "00-024", "--free-delivery", "--open-only"]), 0)
+            self.assertIn(text, out.getvalue())
+
     def test_source_has_no_forbidden_characters(self):
         for path in (MODULE_PATH, Path(__file__)):
             text = path.read_text()

@@ -13,6 +13,7 @@ Menus require login and are never requested. Requests have a 1 s gap.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import math
 import re
@@ -66,7 +67,7 @@ def _get(url: str) -> bytes:
         hint = ("stop calling efood for this task and use the user's browser or the app."
                 if exc.code in (403, 429) else "Check the URL and parameters.")
         raise EfoodError(f"HTTP {exc.code}. {hint}", exc.code) from exc
-    except (urllib.error.URLError, OSError) as exc:
+    except (OSError, http.client.HTTPException) as exc:
         raise EfoodError("efood network error; use the user's browser or the app.") from exc
 
 

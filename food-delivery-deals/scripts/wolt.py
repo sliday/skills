@@ -16,6 +16,7 @@ are sequential with a 1 s gap. Every money field is in minor units (cents).
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import sys
@@ -73,8 +74,8 @@ def _get(url: str) -> Any:
         else:
             hint = "Check the URL and parameters."
         raise WoltError(f"HTTP {exc.code} for {url}. {hint}", exc.code) from exc
-    except urllib.error.URLError as exc:
-        raise WoltError(f"network error for {url}: {exc.reason}. If this sandbox has no direct network, "
+    except (OSError, http.client.HTTPException) as exc:
+        raise WoltError(f"network error for {url}: {getattr(exc, 'reason', exc)}. If this sandbox has no direct network, "
                         "open the same URL with WebFetch.") from exc
     except json.JSONDecodeError as exc:
         raise WoltError(f"non-JSON response from {url}") from exc
@@ -82,7 +83,14 @@ def _get(url: str) -> Any:
 
 def coord(text: str) -> float:
     """Round to 3 decimals (about 100 m) so the user's exact address never leaves the machine."""
-    return round(float(text), 3)
+    value = float(text)
+    if not -180 <= value <= 180:  # also rejects nan; Wolt answers those with an empty list
+        raise ValueError("coordinate out of range")
+    return round(value, 3)
+
+
+def is_first_order(text: str) -> bool:
+    return any(marker in text.lower() for marker in ("new user", "first order", "1st order"))
 
 
 def clean_text(text: str | None) -> str | None:
@@ -132,7 +140,7 @@ def _venue_promos(venue: dict[str, Any]) -> list[dict[str, Any]]:
     for promo in (venue.get("promotions_for_telemetry") or []) + (venue.get("promotions") or []):
         key = promo.get("campaign_id") or promo.get("text")
         text = clean_text(promo.get("text")) or ""
-        seen.setdefault(key, {"campaign_id": promo.get("campaign_id"), "text": text, "first_order": "first order" in text.lower()})
+        seen.setdefault(key, {"campaign_id": promo.get("campaign_id"), "text": text, "first_order": is_first_order(text)})
     return list(seen.values())
 
 
@@ -204,9 +212,7 @@ def describe_discount(campaign: dict[str, Any], items: dict[str, dict[str, Any]]
         "min_order": None,
         "conditions": [],
         "new_users_only": any(
-            marker in text.lower()
-            for text in [description.get("title") or "", *(p or "" for p in points)]
-            for marker in ("new user", "first order")
+            is_first_order(text) for text in [description.get("title") or "", *(p or "" for p in points)]
         ),
         "valid_until": None,
         "points": points,
@@ -421,7 +427,7 @@ def cmd_deals(args: argparse.Namespace) -> dict[str, Any]:
     wide = {p["campaign_id"] for v in venues for p in v["promotions"] if p["platform_wide"] and p["campaign_id"]}
     candidates = sort_venues([v for v in venues if v["online"] and has_own_offer(v)], "rating")
     candidates = candidates[: max(1, min(args.venues, MAX_DEAL_VENUES))]
-    deals, skipped = [], []
+    deals, skipped, checked = [], [], 0
     for venue in candidates:
         try:
             found = fetch_discounts(venue["slug"], args.lat, args.lon, venue["currency"], args.all)
@@ -430,12 +436,13 @@ def cmd_deals(args: argparse.Namespace) -> dict[str, Any]:
             if exc.status in (403, 429):
                 break  # Wolt refused us: stop for this task, don't keep knocking
             continue
+        checked += 1
         for d in found["discounts"]:
             if not args.all and (d["id"] or "").split(":")[-1] in wide:
                 continue
             deals.append({"venue": venue["name"], "slug": venue["slug"], "rating": venue["rating"], "eta": venue["eta"],
                           "currency": venue["currency"], "fees": found["fees"], **d})
-    return {"checked_venues": len(candidates), "deals": rank_deals(deals)[: args.limit], "skipped": skipped}
+    return {"checked_venues": checked, "deals": rank_deals(deals)[: args.limit], "skipped": skipped}
 
 
 def cmd_items(args: argparse.Namespace) -> dict[str, Any]:
@@ -582,11 +589,14 @@ def main(argv: list[str] | None = None) -> int:
     except WoltError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    failed = bool(result.get("skipped")) and not result["checked_venues"]  # every venue call failed
     if args.json:
         print(json.dumps({"_notice": UNTRUSTED_NOTICE, **result}, ensure_ascii=False, indent=2))
     else:
         _print_human(args.command, result)
-    return 0
+        if result.get(args.command) == [] and args.command != "discounts" and not failed:
+            print("No results. Check the location, slug or filters.")
+    return 2 if failed else 0
 
 
 if __name__ == "__main__":
