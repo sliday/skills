@@ -18,4 +18,4 @@ for sid in [a for a in sys.argv[1:] if not a.startswith("--")]:
     inp = {"prompt": prompt, "image_url": f"keyframes/{sid}_start.jpg", "reference_image_urls": [r for r, _ in refs],
            "duration": M[sid]["duration"], "resolution": "1080P", "prompt_expansion_mode": "disabled", "aspect_ratio": "16:9"}
     pathlib.Path(f"clips/{sid}.fal.in.json").write_text(json.dumps(inp, ensure_ascii=False))
-    print(subprocess.run([".venv/bin/python", "tools/fal.py", "minimax/h3-max/reference-to-video", f"clips/{sid}.fal.in.json", f"clips/{sid}"], capture_output=True, text=True).stdout)
+    r = subprocess.run([".venv/bin/python", "tools/fal.py", "minimax/h3-max/reference-to-video", f"clips/{sid}.fal.in.json", f"clips/{sid}"], capture_output=True, text=True); print(r.stdout + r.stderr)

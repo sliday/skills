@@ -42,5 +42,6 @@ with cf.ThreadPoolExecutor(n) as ex:
         except cf.TimeoutError: pass
     if not STOP.is_set():
         for i in ids[1:]: futs[i] = ex.submit(run, i)
-    for i in ids: print(futs[i].result() if i in futs else f"{i} SKIPPED: pool stopped ({WHY[0]})", flush=True)
-sys.exit(2 if STOP.is_set() else 0)
+    bad = 0
+    for i in ids: r = futs[i].result() if i in futs else f"{i} SKIPPED: pool stopped ({WHY[0]})"; bad += f"{i} ok" not in r; print(r, flush=True)
+sys.exit(2 if STOP.is_set() else 1 if bad else 0)

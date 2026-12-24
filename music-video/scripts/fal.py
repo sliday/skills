@@ -7,7 +7,7 @@ Watchdog: FAL_TIMEOUT seconds (default 900) -> cancel + fail. Submit errors (401
 import os, sys, json, time, hashlib, pathlib, datetime, urllib.request, fcntl
 import fal_client
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CACHE = ROOT / "jobs/fal_uploads.json"; LOCK = ROOT / "jobs/fal_uploads.lock"
+CACHE = ROOT / "jobs/fal_uploads.json"; LOCK = ROOT / "jobs/fal_uploads.lock"; CACHE.parent.mkdir(exist_ok=True)
 def disk():
     try: return json.loads(CACHE.read_text()) if CACHE.exists() else {}
     except ValueError: return {}  # half-written by an old writer; uploads are only a cache
@@ -47,9 +47,13 @@ def run(ep, inp, prefix, src=None):
         inp = {k: up(v) for k, v in inp.items()}
         h = fal_client.submit(ep, arguments=inp); rid = h.request_id; t0 = time.time()
         log({"ts": datetime.datetime.now().isoformat(), "event": "submitted", **base, "id": rid, "input": logged})
-        tmo = float(os.environ.get("FAL_TIMEOUT", 900))
+        tmo = float(os.environ.get("FAL_TIMEOUT", 900)); drops = 0
         while True:
-            st = fal_client.status(ep, rid)
+            try: st = fal_client.status(ep, rid); drops = 0
+            except Exception:  # a dropped poll must not abandon a job that is already paid for
+                drops += 1
+                if drops > 3: raise
+                time.sleep(6); continue
             name = type(st).__name__
             if name == "Completed":
                 try: res = fal_client.result(ep, rid); status = "succeeded"
@@ -77,5 +81,6 @@ def run(ep, inp, prefix, src=None):
     log({"ts": datetime.datetime.now().isoformat(), "event": "final", **base, "id": rid, "status": status, "error": err,
          "seconds": round(time.time() - t0, 1), "input": logged, "files": files})
     print(json.dumps({"id": rid, "status": status, "files": files, "error": err}))
+    return status
 if __name__ == "__main__":
-    ep, src, prefix = sys.argv[1:4]; run(ep, json.load(open(src)), prefix, src)
+    ep, src, prefix = sys.argv[1:4]; sys.exit(0 if run(ep, json.load(open(src)), prefix, src) == "succeeded" else 1)

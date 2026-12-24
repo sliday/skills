@@ -1,5 +1,5 @@
 # Naïve Nocturne Surrealism: master style and character bible (supplied by the user)
-The full text is in the conversation of 2026-10-04. Its laws are condensed verbatim into bibles/STYLE.txt, which every keyframe prompt includes:
+This is BERLOGA's style, as an example of what a style bible covers. Neither the full text nor BERLOGA's `bibles/STYLE.txt` ships with the skill: write your own `bibles/STYLE.txt`, which every keyframe prompt includes. BERLOGA's laws:
 - recognition before accuracy
 - selective realism
 - radical scale dissonance

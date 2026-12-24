@@ -4,7 +4,7 @@
 
 Distilled from two finished films: **GENIUS / SICK / BOTH** (`gsb/`, 1080p charcoal rotoscope) and **LATEST / OUTDATED / BOTH** (`lob/`, 720p cyberpunk with the storyboard-to-video skill).
 
-The reusable tools live in `lob/tools/`: `rep.py`, `contact.py`, `at.py`, `plate.py`, `extract.sh`, `storyboard.py`, `gate.py` and `deliver.py`. Copy them into each new project.
+The reusable tools ship in this skill's `scripts/` (originally `lob/tools/`): `rep.py`, `contact.py`, `at.py`, `plate.py`, `extract.sh`, `storyboard.py`, `gate.py` and `deliver.py`. Copy them into each new project.
 
 ---
 

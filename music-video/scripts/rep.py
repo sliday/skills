@@ -9,7 +9,7 @@ H = {"Authorization": f"Bearer {TOK}", "Content-Type": "application/json", "Pref
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 def req(url, data=None):
-    r = urllib.request.Request(url, data=json.dumps(data).encode() if data else None, headers=H)
+    r = urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else None, headers=H)
     for i in range(3):
         try:
             with urllib.request.urlopen(r, timeout=120) as f: return json.load(f)
@@ -17,6 +17,9 @@ def req(url, data=None):
             body = e.read().decode()[:500]
             if e.code in (429, 502, 503, 504) and i < 2: time.sleep(10 * (i + 1)); continue
             raise SystemExit(f"HTTP {e.code}: {body}")
+        except OSError as e:  # dropped connection: repeat reads only, because a repeated submit could pay twice
+            if data is None and i < 2: time.sleep(10 * (i + 1)); continue
+            raise SystemExit(f"network error on {url}: {e}")
 
 def to_uri(v):
     # local file paths -> data URIs
@@ -40,6 +43,7 @@ def log_input(raw, src):
     out["in_json"] = src; return out
 
 def log(rec):
+    (ROOT / "jobs").mkdir(exist_ok=True)
     with open(ROOT / "jobs/jobs.jsonl", "a") as f: f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 def run(model, inp, prefix, src=None):
@@ -87,4 +91,4 @@ def run(model, inp, prefix, src=None):
 if __name__ == "__main__":
     model, src, prefix = sys.argv[1:4]
     inp = json.load(sys.stdin if src == "-" else open(src))
-    run(model, inp, prefix, src)
+    sys.exit(0 if run(model, inp, prefix, src)["status"] == "succeeded" else 1)

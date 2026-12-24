@@ -19,7 +19,8 @@ def amp(t):
     return K[-1][1]
 dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
 enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
-                        "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-pix_fmt", "yuv420p", dst], stdin=subprocess.PIPE)
+                        "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+                        "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", dst], stdin=subprocess.PIPE)
 i = 0
 while True:
     buf = dec.stdout.read(W * H * 3)

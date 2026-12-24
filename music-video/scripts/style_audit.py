@@ -20,4 +20,4 @@ for sid in ids:
         j = json.loads(t[t.index("{"):t.rindex("}") + 1]); res[sid] = j
     except Exception as e: res[sid] = {"error": str(e)[:80]}
     print(sid, res[sid], flush=True)
-json.dump(res, open("qa/style_audit.json", "w"), indent=1)
+os.makedirs("qa", exist_ok=True); json.dump(res, open("qa/style_audit.json", "w"), indent=1)
