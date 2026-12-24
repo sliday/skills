@@ -1,6 +1,6 @@
 ---
 name: ux-ui-ia
-version: 1.3.1
+version: 1.4.0
 description: Use when designing or reviewing interfaces, setting up a spacing scale or design tokens, or restructuring UI into a component system.
 author: Sliday
 license: MIT
@@ -25,7 +25,7 @@ tools:
   - terminal
   - vision_analyze
   - web_search
-mutating: false
+mutating: true
 ---
 
 # UX/UI/IA
@@ -191,7 +191,7 @@ Rules that survive real projects:
 - **Size controls on the grid.** Control heights 32/40/48; icons 16/20/24; pointer targets at least 24×24 (WCAG 2.2 floor), 44×44 for primary touch actions.
 - **Start generous and subtract.** Adding space until a layout stops looking bad lands on the minimum tolerable amount. Starting from too much and trimming lands on the right amount (refactoring-ui).
 - **Steps must be far enough apart to choose between.** Adjacent values differ by roughly 25% or more; that is what makes the pick unambiguous. A plain every-4px list gives no basis to decide between 120 and 124. Above 96, continue the ratio rather than the increment: 128, 192, 256, 384 (refactoring-ui).
-- **Exceptions are declared, not leaked.** A living system tolerates a few off-scale values (a 12px chip padding, an 80px hero offset) when they are named tokens with a stated reason. Silent literals like 9px, 13px, 17px are defects.
+- **Exceptions are declared, not leaked.** A living system tolerates a few off-scale values (a 12px chip padding, an 80px hero offset) when they are named tokens with a stated reason. Silent literals like 9px, 13px, 17px are defects. Put the reason on the definition line, `--chip-pad: 6px; /* exception: tight chip label */`, and the grid audit accepts it.
 - **Audit mechanically.** Run `scripts/grid-audit.sh`: it flags off-grid px per property (0/1/2 and line-height/letter-spacing exempt; font-size checked against the type set). In rendered review, off-grid values appear as almost-aligned edges: measure, do not eyeball.
 
 #### 5c. Composition: the atomic system
@@ -222,6 +222,8 @@ Fix the remaining system rules explicitly: semantic color tokens for surface, te
 One-off visual values require a reason. Consistency is not sameness: component variants should communicate different semantics while remaining part of one system.
 
 #### 5d. Craft details
+
+For the CSS that builds these details (focus rings, `:has()`, container queries, dialog and accordion motion, safe areas), use the `good-css` skill if it is installed (`npx skills add vojtaholik/good-css`). Where the two disagree, keep this skill's values, and keep the color format and utility classes an existing project already uses.
 
 ##### Surfaces
 
@@ -297,6 +299,8 @@ One-off visual values require a reason. Consistency is not sameness: component v
 
 Use size, contrast, position, spacing, alignment, and containment to reflect actual importance.
 
+**Read `references/visual-hierarchy.md` before you style a screen, and before you review one.** It has the ranked list to write first, the order of the levers, patterns for headers, cards, tables, forms and dialogs, and the proof on the rendered page. A flat screen is the most common fault in generated UI.
+
 When reviewing an interface you did not design, or when the only report is "it looks off", start from `references/visual-diagnostics.md`: a symptom-to-fix index covering hierarchy, spacing, borders, typography, imagery, polish, and accessibility.
 
 Weight and color do more of this work than size. Leaning on size alone pushes the primary element to cartoon proportions and squeezes the secondary one below readability; keep sizes nearer the middle of the scale and separate levels with weight (600/700) and text color instead. Cap text colors at three (primary, secondary, tertiary), and hold all three to 4.5:1, which puts the lightest around the middle of the ramp rather than the pale end. When one element still refuses to lead, de-emphasize its neighbors instead of amplifying it (refactoring-ui).
@@ -316,7 +320,7 @@ Marketing-surface composition rules:
 Required checks:
 
 - the primary task is obvious within a few seconds;
-- section boundaries survive a squint/blur test;
+- the blurred screenshot shows the first item of the ranked list first, and section boundaries survive;
 - labels sit with the controls or values they describe;
 - primary, secondary, and destructive actions do not compete;
 - content remains readable at narrow widths and zoom;
@@ -375,9 +379,11 @@ Use `agent-visual-verification` when a deterministic screenshot evidence path is
 
 ## Automated guards
 
-The skill ships mechanical checks; run them instead of eyeballing:
+The skill ships mechanical checks; run them instead of eyeballing. The `scripts/` and `hooks/` paths are relative to this skill's folder, not to the project, and the scripts need `python3`.
 
-- **`scripts/grid-audit.sh <file-or-dir>`** flags every px value off the 8px grid, per CSS property: margins/padding/gap/radius must be 0/1/2 or divisible by 4; `font-size` must be in the 12/14/16/18/20/24/30/36/48/60/72 set; `line-height` and `letter-spacing` are exempt (readability beats grid). Exit 1 on violations, with `file:line: property value` output.
+- **`scripts/grid-audit.sh <file-or-dir>`** flags every px value off the 8px grid, per CSS property: margins/padding/gap/radius must be 0/1/2 or divisible by 4; `font-size` must be in the 12/14/16/18/20/24/30/36/48/60/72 set; `line-height` and `letter-spacing` are exempt (readability beats grid), and so are media-query breakpoints, full-round radii (999px and up), and token definitions with an `exception` comment. It reads CSS, quoted JSX style values, and Tailwind arbitrary values (`p-[13px]`); it does not see rem values or unitless JSX numbers (`padding: 13`), so check those by hand. Exit 1 on violations, with `file:line: property value` output; exit 2 when it found nothing to audit.
+- **`scripts/craft-audit.sh <file-or-dir>`** flags `transition: all`, `scale(0)`, transition and animation durations of 400ms or more (infinite loops exempt), and `will-change` on layout properties. Same exit codes.
+- **`scripts/hierarchy-audit.js`** runs in the rendered page and returns JSON: competing primary buttons, no quiet text, too much bold, too many sizes, weights or grays, faint text, and the most prominent items in order. Use: `references/visual-hierarchy.md`, step 4.
 - **`hooks/design-guard.sh`** is a PostToolUse hook: after any Edit/Write to a `.css/.scss/.less/.html/.jsx/.tsx/.vue/.svelte` file, it audits that file and feeds violations back to the agent as a fix prompt. Silent on clean files, non-style files, and malformed input; never blocks the edit itself; no retries.
 - Install: merge `hooks/hooks.json` into `.claude/settings.json` (project) or `~/.claude/settings.json` (global); adjust the script path to where this skill is installed.
 
@@ -415,6 +421,7 @@ For implementation tasks, make the changes and cite concrete files/components. D
 - [ ] Product state and action availability are truthful.
 - [ ] IA follows user meaning and decision sequence.
 - [ ] One clear primary action exists per decision surface.
+- [ ] The ranked content list exists, `scripts/hierarchy-audit.js` flags are zero or explained, and the blurred screenshot leads with level 1.
 - [ ] Needed context is visible; rare complexity is progressively disclosed.
 - [ ] Relevant UX laws were selected by problem, with misuse checks.
 - [ ] Every padding, margin, and gap sits on the spacing scale; exceptions are named tokens with reasons.

@@ -3,7 +3,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
-const ROOT = new URL('..', import.meta.url).pathname, FPS = 24, SW = 1920, SH = 1080, OW = 1080, OH = 1920, CW = Math.round(SH * 9 / 16);
+const ROOT = fileURLToPath(new URL('..', import.meta.url)), FPS = 24, SW = 1920, SH = 1080, OW = 1080, OH = 1920, CW = Math.round(SH * 9 / 16);
 const SHOTS = JSON.parse(readFileSync(ROOT + 'docs/shots.json'));
 const FOCUS = {
   b01: .6, b02: .35, b03: .4, b04: .5, b05: .45, b06: .42, b07: [.3, .55], b08: .5, b09: .5, b10: .55, b11: .45, b12: [.35, .82],

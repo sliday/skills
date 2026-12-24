@@ -78,6 +78,8 @@ class SecretTests(unittest.TestCase):
             ('Authorization: Bearer ' + PAYLOAD + '.', 'Authorization: Bearer [REDACTED].'),
             ('Authorization: "Basic ' + PAYLOAD + '";', 'Authorization: "Basic [REDACTED]";'),
             ('{"password": "punctuated!secret?"}', '{"password": "[REDACTED]"}'),
+            ('DB_PASS=short-private', 'DB_PASS=[REDACTED]'),
+            ('redis://default:short!private@cache/app', 'redis://default:[REDACTED]@cache/app'),
         ]
         for level in LEVELS:
             for text, expected in examples:

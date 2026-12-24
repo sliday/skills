@@ -166,7 +166,10 @@ The MCP returns none of those fields.
 The site currently uses Photon (`https://photon.komoot.io/api/`). City names
 such as Springfield are ambiguous. Pass city plus region/country or explicit
 coordinates; never silently accept the first result when multiple plausible
-localities exist.
+localities exist. The CLI exits 2 and lists the candidates for an
+ambiguous name; choose the Nth with `--pick N`. Check `resolved_place` in each
+result: islands and resort areas can resolve elsewhere ("Bali" gave Bali,
+Cameroon) or not at all ("Santorini"). Use `--lat --lng` for those.
 
 ## Normalization
 

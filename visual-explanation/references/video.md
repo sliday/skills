@@ -37,7 +37,9 @@ Probe actual codec, dimensions, duration, and audio streams. Decode the whole fi
 
 ```sh
 ffprobe -v error -show_format -show_streams -of json /absolute/path/explainer.mp4
-ffmpeg -v error -i /absolute/path/explainer.mp4 -f null -
+ffmpeg -v error -xerror -i /absolute/path/explainer.mp4 -f null -
 ```
+
+The decode passes only when it prints nothing and exits 0. Keep `-xerror`: without it `ffmpeg` can exit 0 on a corrupt file.
 
 These are integrity checks, not listening or visual checks. Inspect representative frames from every scene and across transitions. Play/check narration and caption synchronization; for a short explainer, review the full clip. Check missing audio, sudden volume changes, cropped labels, visual/narration disagreement, and the final summary. Fix and rerender before delivery. If playback cannot be checked, label that gap; do not call the video fully verified.

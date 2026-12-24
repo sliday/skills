@@ -236,6 +236,44 @@ class HotelistTests(unittest.TestCase):
             result = hotelist.geocode("Athens", country="GR")
         self.assertEqual(result["country_code"], "GR")
 
+    @staticmethod
+    def _places(*rows):
+        return json.dumps({"features": [
+            {"properties": {"name": n, "type": "city", "state": s, "country": c, "countrycode": cc},
+             "geometry": {"coordinates": [1.0, 2.0]}} for n, s, c, cc in rows]})
+
+    def test_country_without_match_fails(self):
+        with patch.object(hotelist, "_request", return_value=self._places(("Larnaca", None, "Cyprus", "CY"))):
+            with self.assertRaisesRegex(hotelist.HotelistError, r"Cyprus \(CY\)"):
+                hotelist.geocode("Larnaca", country="DE")
+
+    def test_country_with_several_states_is_ambiguous(self):
+        response = self._places(("Springfield", "Illinois", "United States", "US"), ("Springfield", "Ohio", "United States", "US"))
+        with patch.object(hotelist, "_request", return_value=response):
+            with self.assertRaises(hotelist.AmbiguousPlace):
+                hotelist.geocode("Springfield", country="US")
+            self.assertEqual(hotelist.geocode("Springfield", country="US", pick=2)["state"], "Ohio")
+
+    def test_pick_matches_printed_candidates(self):
+        response = self._places(("Newcastle upon Tyne", "England", "United Kingdom", "GB"),
+                                ("Newcastle", "Texas", "United States", "US"), ("Newcastle", "Wyoming", "United States", "US"))
+        with patch.object(hotelist, "_request", return_value=response):
+            with self.assertRaises(hotelist.AmbiguousPlace) as caught:
+                hotelist.geocode("Newcastle")
+            for position, candidate in enumerate(caught.exception.candidates, 1):
+                self.assertEqual(hotelist.geocode("Newcastle", pick=position), candidate)
+
+    def test_city_skips_breadcrumbs(self):
+        block = '<script type="application/ld+json">%s</script>'
+        crumbs = {"@type": "BreadcrumbList", "itemListElement": [{"position": 1, "name": "Hotelist"}]}
+        hotels = {"@type": "ItemList", "itemListElement": [{"position": 1, "item": {"name": "Real Hotel", "url": "u"}}]}
+        page = block % json.dumps(crumbs) + block % json.dumps(hotels)
+        with patch.object(hotelist, "_request", return_value=page):
+            self.assertEqual(hotelist.city("x", max_age=0)["items"][0]["item"]["name"], "Real Hotel")
+        with patch.object(hotelist, "_request", return_value=block % json.dumps(crumbs)):
+            with self.assertRaises(hotelist.HotelistError):
+                hotelist.city("x", max_age=0)
+
 
 if __name__ == "__main__":
     unittest.main()

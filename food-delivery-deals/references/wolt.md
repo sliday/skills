@@ -50,7 +50,7 @@ https://consumer-api.wolt.com/order-xp/web/v1/venue/slug/{slug}/dynamic/?lat={la
 - `venue_raw.discounts_restrictions_text`: categories excluded from all offers.
 
 Filter what you report:
-- **New-user offers have no flag field.** Match "new users" in `points` or "first order" in the title. Leave them out unless the user is new.
+- **New-user offers have no flag field.** Match "new users" in `points` or "first order" / "1st order" in the title. Leave them out unless the user is new.
 - **Platform-wide campaigns:** a `campaign_id` that shows up at most venues in a list is a city-wide offer, usually for new users. In Warsaw, "15 PLN off (spend 35 PLN)" covered 1,362 of 1,441 venues.
 - **Payment-method codes lie.** A Eurobank card offer in Cyprus used `payment_method: "szep_otp"`. Read the title.
 - **Placeholder amounts:** card cashback stores `amount: 1` (1 cent). The title holds the real value.

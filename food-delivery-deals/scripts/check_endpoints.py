@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import date
+import http.client
 import json
 import re
 import time
@@ -193,7 +194,7 @@ def probe(platform: str, client: Client) -> dict[str, Any]:
         status = None
         status, body = client.request(endpoint, body_bytes, headers)
         return check_response(platform, endpoint, status, body)
-    except (OSError, ValueError, urllib.error.URLError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         return result(platform, endpoint, status, "FAIL", f"{type(exc).__name__}: {exc}")
 
 

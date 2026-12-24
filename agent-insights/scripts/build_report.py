@@ -26,7 +26,7 @@ FRICTIONS={
  "environment / shell":r"\b(shell|quoting|grep|path|cache|cached|environment|unicode|serialization|origin/head|working tree|port)\b",
  "context / continuity":r"\b(check .*history|read .*history|previous session|continue|resume|you forgot|already told|rebrief)\b",
  "scope rework":r"\b(remove|undo|revert|instead|only|just|do not|don[’']?t|not what|preserve|keep .*same)\b"}
-CONTAINERS={"(unknown)","unknown",".claude","playground",""}
+CONTAINERS={"(home)","(unknown)","unknown",".claude","playground",""}
 
 def clean(v:Any)->str:return re.sub(r"\s+"," ",str(v or "").strip())
 def epoch(v:Any)->float|None:
@@ -41,7 +41,10 @@ def ro(path:Path):
  c=sqlite3.connect(f"file:{path}?mode=ro",uri=True);c.row_factory=sqlite3.Row;return c
 def pname(v:Any)->str:
  s=clean(v) or "(unknown)"
- if "/" in s or "\\" in s:s=Path(os.path.expanduser(s)).name or s
+ if s=="~" or s==HOME.name or re.fullmatch(r"(?:/Users|/home|[A-Za-z]:\\Users)[/\\][^/\\]+[/\\]?",s) or Path(os.path.expanduser(s))==HOME:return "(home)"
+ if "/" in s or "\\" in s:
+  s=Path(os.path.expanduser(s)).name or s
+  if s==HOME.name:return "(user-named project)"  # a real project: count it, but keep the account name out of the report
  return s[:80]
 def stub(name:str,path:Path,kind:str)->dict:return {"name":name,"available":path.exists(),"kind":kind}
 def private_write(path:Path,text:str):
@@ -78,9 +81,15 @@ def claude(cutoff:float)->dict:
 
 def codex(cutoff:float)->dict:
  idx=HOME/".codex/session_index.jsonl";o=stub("Codex",idx,"indexed parent sessions")
- items=[]
+ items=[];unreadable=0
  try:
-  if idx.exists():items=[json.loads(x) for x in idx.read_text(errors="replace").splitlines() if x.strip()]
+  if idx.exists():
+   for line in idx.read_text(errors="replace").splitlines():
+    if not line.strip():continue
+    try:row=json.loads(line)
+    except json.JSONDecodeError:row=None
+    if isinstance(row,dict):items.append(row)
+    else:unreadable+=1
   else:o["error"]="index not found";return o
  except Exception as e:o["error"]=type(e).__name__;return o
  recent=[]
@@ -103,7 +112,7 @@ def codex(cutoff:float)->dict:
  titles=[clean(x.get("thread_name") or x.get("title")) for x in candidates]
  notes=[]
  if scanned<len(recent):notes.append("raw-session paths unavailable for some rows; import exclusion is partial")
- o.update(recent_index_rows=len(recent),non_template_candidates=len(candidates),imports_excluded=imports,import_detection_coverage=f"{scanned}/{len(recent)}",templates_excluded=templates,projects=len(projects),top_projects=[{"name":n,"count":v,"container":n.lower() in CONTAINERS} for n,v in projects.most_common(12)],title_signals={"review":sum(bool(re.search(r"\b(review|audit|validate)\b",t,re.I)) for t in titles),"build":sum(bool(re.search(r"\b(build|create|fix|add|update)\b",t,re.I)) for t in titles)},notes=notes);return o
+ o.update(recent_index_rows=len(recent),unreadable_index_rows=unreadable,non_template_candidates=len(candidates),imports_excluded=imports,import_detection_coverage=f"{scanned}/{len(recent)}",templates_excluded=templates,projects=len(projects),top_projects=[{"name":n,"count":v,"container":n.lower() in CONTAINERS} for n,v in projects.most_common(12)],title_signals={"review":sum(bool(re.search(r"\b(review|audit|validate)\b",t,re.I)) for t in titles),"build":sum(bool(re.search(r"\b(build|create|fix|add|update)\b",t,re.I)) for t in titles)},notes=notes);return o
 
 def tree_meta(name:str,path:Path,cutoff:float,kind:str)->dict:
  o=stub(name,path,kind)
@@ -129,7 +138,7 @@ def kimi(cutoff:float)->dict:
      if not line:break
      try:j=json.loads(line)
      except json.JSONDecodeError:continue
-     if j.get("type")=="TurnBegin":
+     if isinstance(j,dict) and j.get("type")=="TurnBegin":
       payload=j.get("payload") if isinstance(j.get("payload"),dict) else j
       prompt=clean(payload.get("user_input") or payload.get("input") or payload.get("prompt"));break
   except OSError:pass
@@ -160,7 +169,7 @@ def source_cards(src):
  out=[]
  for s in src.values():
   ok=s.get("available") and not s.get("error");bits=[]
-  for k in ("unique_authored_candidates","non_template_candidates","recent_files","recent_wire_sessions","sessions"):
+  for k in ("unique_authored_candidates","non_template_candidates","unreadable_index_rows","recent_files","recent_wire_sessions","sessions"):
    if k in s:bits.append(f"{k.replace('_',' ')}: {s[k]:,}")
   if "import_detection_coverage" in s:bits.append(f"import scan: {s['import_detection_coverage']}")
   out.append(f'<article class="source"><div><h3>{esc(s["name"])}</h3><span class="pill {"ok" if ok else "bad"}">{"available" if ok else "missing"}</span></div><p>{esc(s.get("kind",""))}</p><small>{esc(" · ".join(bits) or s.get("error","no recent data"))}</small></article>')
@@ -183,7 +192,7 @@ def check_json(path:Path)->dict:
  except (OSError,json.JSONDecodeError) as e:return {"ok":False,"path":str(path),"error":type(e).__name__}
  bad=sensitive_hits(json.dumps(data,ensure_ascii=False));keys=forbidden_json_paths(data);return {"ok":not bad and not keys,"path":str(path),"sensitive_pattern_hits":bad,"forbidden_keys":keys}
 def selftest():
- assert candidate("review and test");assert not candidate("<teammate-message> work");assert epoch(1_800_000_000_000)==1_800_000_000;assert pname("/Users/x/Playground/demo")=="demo";assert sensitive_hits("token ghp_abcdefghijklmnopqrstuvwxyz");assert forbidden_json_paths({"prompt_text":"secret"})==["$.prompt_text"];print(json.dumps({"ok":True,"tests":6}));return 0
+ assert candidate("review and test");assert not candidate("<teammate-message> work");assert epoch(1_800_000_000_000)==1_800_000_000;assert pname("/Users/x/Playground/demo")=="demo";assert pname(f"/x/projects/{HOME.name}")=="(user-named project)";assert pname(str(HOME))==pname(HOME.name)=="(home)";assert sensitive_hits("token ghp_abcdefghijklmnopqrstuvwxyz");assert forbidden_json_paths({"prompt_text":"secret"})==["$.prompt_text"];print(json.dumps({"ok":True,"tests":8}));return 0
 def main():
  a=argparse.ArgumentParser();a.add_argument("--days",type=int,default=30);a.add_argument("--sources",default="claude,codex,gemini,kimi,hermes");a.add_argument("--output",type=Path,default=DEFAULT_HTML);a.add_argument("--json-output",type=Path,default=DEFAULT_JSON);a.add_argument("--open",action="store_true");a.add_argument("--check",type=Path);a.add_argument("--check-json",type=Path);a.add_argument("--self-test",action="store_true");x=a.parse_args()
  if x.self_test:return selftest()
@@ -192,7 +201,7 @@ def main():
  if not 1<=x.days<=3650:a.error("--days must be 1..3650")
  now=dt.datetime.now(dt.timezone.utc).timestamp();cut=now-x.days*86400;want={z.strip() for z in x.sources.split(",")};collect={"claude":claude,"codex":codex,"gemini":lambda c:tree_meta("Gemini / Antigravity",HOME/".gemini/antigravity/brain",c,"artifact metadata"),"kimi":kimi,"hermes":hermes};unknown=want-set(collect)
  if unknown:a.error("unknown sources: "+",".join(sorted(unknown)))
- src={k:collect[k](cut) for k in collect if k in want};d={"schema_version":1,"generated_at":now,"cutoff":cut,"days":x.days,"sources":src};d["recommendations"]=recommendations(src.get("claude",{}));out=x.output.expanduser();js=x.json_output.expanduser();private_write(out,render(d));private_write(js,json.dumps(d,ensure_ascii=False,indent=2));q=check(out);jq=check_json(js);valid=q["ok"] and jq["ok"];summary={"ok":valid,"report":str(out),"data":str(js),"days":x.days,"sources":{k:{"available":v.get("available",False),"error":v.get("error")} for k,v in src.items()},"validation":{"html":q,"json":jq}};print(json.dumps(summary,ensure_ascii=False,indent=2));
+ src={k:collect[k](cut) for k in collect if k in want};d={"schema_version":1,"generated_at":now,"cutoff":cut,"days":x.days,"sources":src};d["recommendations"]=recommendations(src.get("claude",{}));out=x.output.expanduser().resolve();js=x.json_output.expanduser().resolve();private_write(out,render(d));private_write(js,json.dumps(d,ensure_ascii=False,indent=2));q=check(out);jq=check_json(js);valid=q["ok"] and jq["ok"];summary={"ok":valid,"report":str(out),"data":str(js),"days":x.days,"sources":{k:{"available":v.get("available",False),"error":v.get("error")} for k,v in src.items()},"validation":{"html":q,"json":jq}};print(json.dumps(summary,ensure_ascii=False,indent=2));
  if x.open and valid:webbrowser.open(out.as_uri())
  return 0 if valid else 1
 if __name__=="__main__":raise SystemExit(main())

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 os.environ.setdefault('HF_HUB_DISABLE_TELEMETRY', '1')
@@ -19,8 +20,79 @@ PATTERNS = [
     r'(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)',  # US SSN
 ]
 URL_PATTERN = r'https?://[^\s<>"\']+'
-PATH_PATTERN = r'(?:/(?:Users|home)/|[A-Za-z]:\\Users\\)(?P<username>[^/\\\s]+)(?=[/\\])'
+# A username ends at the next separator, or at the end of a bare home path. Windows
+# usernames may hold spaces; JSON and code escape the backslashes.
+PATH_PATTERN = (r'(?:/(?:Users|home)/(?P<posix>[^/\\\s]+(?=[/\\])|\w(?:[\w.@+-]*\w)?)'
+                r'|[A-Za-z]:\\+[Uu]sers\\+(?P<windows>[^\s/\\:*?"<>|]+(?: [^\s/\\:*?"<>|]+){0,3}(?=[/\\])|\w(?:[\w.@+-]*\w)?))')
 PHONE_PATTERN = r'(?<![\w])\+?\d[\d ()-]{7,}\d(?!\w)'
+
+
+_NAME_WORD = re.compile(r" ((?:\w|[JS]r)\.(?!\w)|\w(?:[\w.'\u2019-]{0,60}\w)?)")
+_NAME_PARTICLES = frozenset('al bin da de del den der di do dos du el la le ter van von zu'.split())
+
+
+def _bare_windows_end(text, match):
+    """End of a Windows username with spaces and no separator after it.
+
+    Inside quotes it runs to the closing quote. In prose it takes words that can be a
+    name: not lower case, a particle before such a word, or one last word on the line.
+    When unsure it masks: one lost word costs less than a leaked surname.
+    """
+    end = match.end()
+    quote = text[match.start() - 1:match.start()]
+    if quote in ('"', "'", '`'):
+        # Only ' can be part of a name: before a letter it is an apostrophe.
+        inner, close = (r"|'(?=\w)", r"'(?!\w)") if quote == "'" else ('', quote)
+        rest = re.match(r'(?:[^\r\n/\\:*?"<>|' + quote + ']' + inner + '){0,60}(?=' + close + ')', text[end:])
+        if rest:
+            return end + rest.end()
+    first = re.match(r"(?:['\u2019]\w+)+", text[end:])
+    if first:
+        end += first.end()
+    elif end - match.start(match.lastgroup) == 1 and re.match(r'\. \w', text[end:]):
+        end += 1
+    pending = end
+    for _ in range(4):
+        word = _NAME_WORD.match(text, pending)
+        if not word:
+            break
+        pending = word.end()
+        if not word.group(1)[0].islower():
+            end = pending
+        elif re.match(r'[ \t.,;:!?)\]]*(?:[\r\n]|$)', text[pending:]):
+            end = pending
+        elif word.group(1) not in _NAME_PARTICLES:
+            break
+    return end
+
+
+def _username_matches(text):
+    """Return (path match, username span, inside a web URL) for each home path."""
+    urls = [m.span() for m in re.finditer(URL_PATTERN, text, re.IGNORECASE)]
+    result = []
+    for match in re.finditer(PATH_PATTERN, text):
+        in_url = any(a <= match.start() < b for a, b in urls)
+        # https://example.com/home/about is a web page, not a home folder.
+        if in_url and text[match.end():match.end() + 1] not in ('/', '\\'):
+            continue
+        start, end = match.span(match.lastgroup)
+        if match.lastgroup == 'windows' and text[end:end + 1] not in ('/', '\\'):
+            end = _bare_windows_end(text, match)
+        result.append((match, (start, end), in_url))
+    return result
+
+
+def literal_spans(text, value):
+    """Match composed/decomposed accents and any whitespace, such as a line wrap."""
+    pattern = ''
+    for part in re.split(r'(\s+)', unicodedata.normalize('NFC', value)):
+        if part.isspace():
+            pattern += r'\s+'
+            continue
+        for char in part:
+            forms = {char, unicodedata.normalize('NFD', char)}
+            pattern += '(?:' + '|'.join(re.escape(form) for form in sorted(forms)) + ')'
+    return [m.span() for m in re.finditer(pattern, text, re.IGNORECASE)]
 
 
 def _validate_level(level):
@@ -54,7 +126,7 @@ def pattern_spans(text, literals=(), level='low'):
     _validate_level(level)
     spans = [m.span() for pattern in PATTERNS for m in re.finditer(pattern, text)]
     spans += supplemental_spans(text)
-    spans += [m.span('username') for m in re.finditer(PATH_PATTERN, text)]
+    spans += [username for _, username, _ in _username_matches(text)]
     for match in re.finditer(PHONE_PATTERN, text):
         value = match.group()
         # Avoid mundane dates and eight-digit date-like counters at low/medium.
@@ -72,7 +144,7 @@ def pattern_spans(text, literals=(), level='low'):
     for value in literals:
         if not isinstance(value, str) or not value.strip():
             raise ValueError('Extra literals must be nonempty strings')
-        spans.extend(m.span() for m in re.finditer(re.escape(value), text, re.IGNORECASE))
+        spans.extend(literal_spans(text, value))
     return spans
 
 
@@ -158,12 +230,14 @@ def _subtract_spans(spans, preserved):
 
 
 def _path_syntax(text):
-    preserved = []
-    for match in re.finditer(PATH_PATTERN, text):
-        tail = re.match(r'[^\s<>"\']*', text[match.end():]).group()
-        preserved += [(match.start(), match.start('username')),
-                      (match.end('username'), match.end() + len(tail))]
-    return preserved
+    """Return (username end, preserved spans) for each local home path."""
+    result = []
+    for match, (start, end), in_url in _username_matches(text):
+        if in_url:
+            continue
+        tail = re.match(r'[^\s<>"\']*', text[end:]).group()
+        result.append((end, [(match.start(), start), (end, end + len(tail))]))
+    return result
 
 
 def detect_spans(text: str, level='low', offline=False, engine='privacy-filter', literals=()) -> list[tuple[int, int]]:
@@ -177,7 +251,13 @@ def detect_spans(text: str, level='low', offline=False, engine='privacy-filter',
     if engine not in ('privacy-filter', 'patterns'):
         raise ValueError('Unknown redaction engine')
     literals = tuple(literals)
-    spans = pattern_spans(text, literals, level)
+    paths = _path_syntax(text)
+    # Direct identifiers win over path preservation: a file name can hold an email.
+    spans = pattern_spans(text, literals)
+    broad = pattern_spans(text, (), level) if level == 'high' else []
+    for _, preserved in paths:
+        broad = _subtract_spans(broad, preserved)
+    spans += broad
     credentials = secret_spans(text)
     if engine == 'privacy-filter' and text:
         modeled = []
@@ -190,11 +270,20 @@ def detect_spans(text: str, level='low', offline=False, engine='privacy-filter',
                 end -= 1
             if start < end:
                 modeled.append((start, end))
-        spans += _subtract_spans(modeled, supplemental_spans(text, syntax=True))
-    spans = _subtract_spans(spans, _path_syntax(text))
-    # Explicit literals and credential scanner findings override preservation.
-    spans += [match.span() for value in literals
-              for match in re.finditer(re.escape(value), text, re.IGNORECASE)]
+        modeled = _subtract_spans(modeled, supplemental_spans(text, syntax=True))
+        # Trim a detection that swallows the path; keep one inside its tail (a name).
+        for username_end, preserved in paths:
+            tail_start, tail_end = preserved[1]
+            reach = [b for a, b in modeled if a < username_end and b > tail_start]
+            if reach:
+                # The trim could drop a name in the tail, so ask about the tail alone.
+                # A name with a space runs past the tail: take all the model labeled.
+                tail = re.sub(r'[/\\_]', ' ', text[tail_start:max(tail_end, *reach)])
+                tail_spans = model_spans(tail, offline, level) if tail.strip() else []
+                spans += [(tail_start + a, tail_start + b) for a, b in tail_spans if 0 <= a < b <= len(tail)]
+            modeled = [piece for span in modeled for piece in
+                       (_subtract_spans([span], preserved) if span[0] < username_end else [span])]
+        spans += modeled
     spans += credentials
     return merge_spans(text, spans)
 

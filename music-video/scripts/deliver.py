@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the storyboard-to-video delivery package for final/LATEST_OUTDATED_BOTH_720p_master.mp4.
+"""Build the storyboard-to-video delivery package for MEDIA (BERLOGA: edit MEDIA, REVIEWER, LIP, OBS_for, REPORTS and tl first; they assert its review results).
 Every hash and decoded frame comes from the skill's own validator module, so the evidence cannot drift from what it checks."""
 import json, math, subprocess, datetime, importlib.util, pathlib, hashlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent

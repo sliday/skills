@@ -3,7 +3,9 @@
 import sys, os
 from PIL import Image, ImageDraw, ImageFont
 out, ids = sys.argv[1], sys.argv[2:]; W, H, N = 320, 180, 5
-f = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 11); c = Image.new("RGB", (W * N, H * len(ids)), "black"); d = ImageDraw.Draw(c)
+try: f = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 11)
+except OSError: f = ImageFont.load_default(11)
+c = Image.new("RGB", (W * N, H * len(ids)), "black"); d = ImageDraw.Draw(c)
 for r, sid in enumerate(ids):
     fs = sorted(x for x in os.listdir(f"frames/{sid}") if x.endswith(".jpg"))
     for k in range(N):

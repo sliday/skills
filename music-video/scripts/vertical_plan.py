@@ -8,7 +8,7 @@ subjects that carry the shot. The 9:16 window (0.316 of the width) then
 x values are window centres as fractions of the 16:9 width, clamped so the window stays inside the frame."""
 import sys, os, json, base64, urllib.request, concurrent.futures as cf
 B = os.path.expanduser("~/Playground/slopcore/berloga3"); FR, OUT = sys.argv[1], sys.argv[2]; FPS = 24; WIN = (1080 * 9 / 16) / 1920
-S = json.load(open(B + "/docs/shots.json")); M = json.load(open(B + "/docs/montage.json"))["cuts"]
+S = json.load(open(B + "/docs/shots.json")); MF = B + "/docs/montage.json"; M = json.load(open(MF))["cuts"] if os.path.exists(MF) else []
 NF = len([f for f in os.listdir(FR) if f.endswith(".jpg")])
 def seg_at(f):
     t = f / FPS; m = next((c for c in M if c["t0"] <= t < c["t1"]), None)
@@ -48,3 +48,5 @@ for sg, d in zip(segs, res):
     sg.update(x0=round(clamp(x0), 3), x1=round(clamp(x1), 3), what=d.get("what", ""), span=round(span, 2))
 json.dump({"win": WIN, "segments": segs}, open(OUT, "w"), indent=1, ensure_ascii=False)
 for sg in segs: print(f'{sg["key"]:16s} {sg["f0"]/FPS:6.1f}-{(sg["f1"]+1)/FPS:6.1f}s x {sg["x0"]:.2f}->{sg["x1"]:.2f} span {sg["span"]:.2f} {sg["what"]}')
+bad = sum(str(sg["what"]).startswith("fallback centre") for sg in segs)
+if bad: sys.exit(f"{bad} of {len(segs)} segments got no vision answer and sit at the centre: re-run before you pay for the outpaint")

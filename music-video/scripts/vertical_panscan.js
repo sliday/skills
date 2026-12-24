@@ -7,7 +7,7 @@ import { Worker, isMainThread, workerData, parentPort } from 'worker_threads';
 import { readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { cpus } from 'os';
-const ROOT = new URL('..', import.meta.url).pathname, FPS = 24, SW = 1920, SH = 1080, OW = 1080, OH = 1920, CW = Math.round(SH * 9 / 16), MAXV = 0.22;
+const ROOT = fileURLToPath(new URL('..', import.meta.url)), FPS = 24, SW = 1920, SH = 1080, OW = 1080, OH = 1920, CW = Math.round(SH * 9 / 16), MAXV = 0.22;
 const PLAN = JSON.parse(readFileSync(ROOT + 'docs/vertical_plan.json'));
 const smooth = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 function windowX(f) {

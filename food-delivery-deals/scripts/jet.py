@@ -16,6 +16,7 @@ app. Requests use GET only, with a 1 s gap, no retries and a 30 s timeout.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import sys
 import time
@@ -63,8 +64,8 @@ def _get(url: str) -> Any:
         hint = ("stop calling Just Eat Takeaway for this task, use the user's browser or the app."
                 if exc.code in (403, 429) else "Check the URL and parameters.")
         raise JetError(f"HTTP {exc.code} for {url}. {hint}", exc.code) from exc
-    except urllib.error.URLError as exc:
-        raise JetError(f"network error for {url}: {exc.reason}. If this sandbox has no direct network, "
+    except (OSError, http.client.HTTPException) as exc:
+        raise JetError(f"network error for {url}: {getattr(exc, 'reason', exc)}. If this sandbox has no direct network, "
                        "open the same URL with WebFetch.") from exc
     except json.JSONDecodeError as exc:
         raise JetError(f"non-JSON response from {url}") from exc
@@ -248,10 +249,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("CC must be a two-letter country code")
     if not args.postcode.strip():
         parser.error("POSTCODE must not be empty")
+    if args.country.lower() == "gb":
+        args.country = "uk"  # the API uses uk, not the ISO code
     url = discovery_url(args.country, args.postcode)
     try:
         data = _get(url)
         rows = parse_venues(data, args.country, args.basket)
+        listed = len(rows)
         rows = filter_venues(rows, args.deals, args.free_delivery, args.open_only)
         rows = sort_venues(rows, args.sort, args.basket)[:args.limit]
     except JetError as exc:
@@ -260,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
     date = datetime.now(timezone.utc).date().isoformat()
     if args.json:
         print(json.dumps({"notice": UNTRUSTED_NOTICE, "date": date, "source": url,
-                          "basket_minor": args.basket, "currency": currency_for(args.country),
+                          "listed_venues": listed, "basket_minor": args.basket, "currency": currency_for(args.country),
                           "fee_notice": FEE_NOTICE, "menu_notice": MENU_NOTICE,
                           "venues": rows}, ensure_ascii=False, indent=2))
     else:
@@ -269,7 +273,8 @@ def main(argv: list[str] | None = None) -> int:
         for row in rows:
             print(venue_line(row, args.basket))
         if not rows:
-            print("No matching venues.")
+            print(f"No matching venues: {listed} venues listed here, none passed the filters." if listed else
+                  "No venues listed for this postcode. Check its format (NL 1012, PL 00-024) or try a nearby street postcode.")
         print(FEE_NOTICE)
         print(MENU_NOTICE)
     return 0

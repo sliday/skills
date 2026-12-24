@@ -11,10 +11,11 @@ if not prompt: print('{"status": "succeeded", "skipped": true}'); sys.exit()
 imgs = ([f"keyframes/{sid}_start.jpg"] if kind != "start" else []) + s["refs"]
 inp = {"prompt": prompt, "input_images": imgs, "aspect_ratio": "2048x1152", "quality": "high", "output_format": "jpeg", "moderation": "low"}
 pathlib.Path(f"keyframes/in_{sid}_{kind}.json").write_text(json.dumps(inp, ensure_ascii=False))
-out = subprocess.run(["python3", "tools/rep.py", "openai/gpt-image-2.5-sunburst", f"keyframes/in_{sid}_{kind}.json", f"keyframes/{sid}_{kind}"], capture_output=True, text=True).stdout
+r = subprocess.run(["python3", "tools/rep.py", "openai/gpt-image-2.5-sunburst", f"keyframes/in_{sid}_{kind}.json", f"keyframes/{sid}_{kind}"], capture_output=True, text=True); out = r.stdout + r.stderr  # pool.py reads HTTP 401/402/403 from stderr
 import os
 if os.path.exists(f"keyframes/{sid}_{kind}.jpeg"): os.replace(f"keyframes/{sid}_{kind}.jpeg", f"keyframes/{sid}_{kind}.jpg")
 print(out)
+if '"succeeded"' not in out: sys.exit(1)
 if kind == "end" and os.path.exists(f"keyframes/{sid}_end.jpg"):
     import numpy as np; from PIL import Image
     g = lambda f: np.asarray(Image.open(f).convert("L").resize((256, 144)), dtype=float)

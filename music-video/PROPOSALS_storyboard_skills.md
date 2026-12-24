@@ -1,5 +1,7 @@
 # Proposed improvements to story-board-reader, replicate-video and music-video
 
+> Maintainer backlog. You don't need it to make a video.
+
 These come from the BERLOGA 1–3 productions. The 2026-10-04 retro pass (music-video 2.1.x) applied the first batch inside this skill, and the sibling skills adopted most of it. The 2026-10-05 pass (music-video 2.2.0, after BERLOGA 3 v22) re-checked every item against the sibling files: open items come first, done items below with where each landed.
 
 ## Open
@@ -15,7 +17,7 @@ These come from the BERLOGA 1–3 productions. The 2026-10-04 retro pass (music-
 ### music-video scripts (2.2.0 changed the docs only)
 5. **`CLEAN=1` in `scripts/render_finish.js`**, as BERLOGA's `render.js` has it, so the painter gets frames without the fake weave and grain.
 6. **Generic montage and 9:16 tools.** Copy `slopcore/berloga3_parent_handoff/tools/build_montage.py` into `scripts/` with its blocks as JSON data instead of Python lists, and take the project paths in `reframe916.py` and `vertical_plan.py` from arguments (both hardcode `berloga3`).
-7. **Spawn-safe painter.** Set a private `NUMBA_CACHE_DIR` inside `drybrush_v4.py` before numba loads, and write the `canvas_*.npy` cache into the project instead of next to the script.
+7. **Painter cache.** (`drybrush_v4.py` now sets a private `NUMBA_CACHE_DIR`.) Write the `canvas_*.npy` cache into the project instead of next to the script.
 8. **Dollars in the job log.** `rep.py` and `fal.py` record no price, so every cost table in SKILL.md goes stale. Write the per-call price into the `final` record.
 9. **`cleanup.py` for section 19.** List the delete set with sizes from the project's docs (installed clips from `sources_vN.json`, borrowed sibling clips from `montage.json` and `shots.json`), print the total, and delete only on a flag.
 

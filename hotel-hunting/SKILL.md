@@ -1,7 +1,7 @@
 ---
 name: hotel-hunting
-version: 3.7.0
-description: Use when finding honest hotel ratings, not pay-to-play. Uses Hotelist normalization and AI to check real traveler reports and room photos.
+version: 3.7.1
+description: Use when finding honest hotel ratings, not pay-to-play. Uses Hotelist normalization and AI to check real traveler reports and room photos. Also use to find, compare or choose a hotel for a stay, or the area to stay in.
 author: "Stas Kulesh from Sliday"
 license: MIT
 metadata:

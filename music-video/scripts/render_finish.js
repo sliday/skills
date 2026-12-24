@@ -7,9 +7,10 @@ import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, readdir
 import { cpus } from 'os';
 import { fileURLToPath } from 'url';
 
-const W = 1920, H = 1080, FPS = 24, DUR = 197.96, NF = Math.ceil(DUR * FPS);
-const ROOT = new URL('..', import.meta.url).pathname;
+const W = 1920, H = 1080, FPS = 24;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SHOTS = JSON.parse(readFileSync(ROOT + 'docs/shots.json'));
+const DUR = SHOTS.at(-1).t1, NF = Math.ceil(DUR * FPS);
 
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -125,6 +126,7 @@ async function renderFrame(f) {
 function args() { const a = process.argv.slice(2), o = {}; for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) { const k = a[i].slice(2); o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true; } return o; }
 if (isMainThread) {
   const o = args(), out = ROOT + (o.out ?? 'render/frames'); mkdirSync(out, { recursive: true });
+  const bare = SHOTS.filter(s => !count(s.id)).map(s => s.id); if (bare.length) console.warn(`WARN no plate frames for ${bare.join(' ')}: these shots render dark; run extract.sh`);
   await scanFlashes(!!o['flash-rebuild']);
   let list = []; const from = Math.floor((+o.from || 0) * FPS), to = Math.min(NF, Math.ceil((o.to ? +o.to : DUR) * FPS));
   for (let f = from; f < to; f++) list.push(f);

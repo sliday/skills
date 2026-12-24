@@ -1,7 +1,7 @@
 ---
 name: music-video
 description: "Use when producing a finished AI music video from a song (supplied, or generated with Lyria): continuity bibles, storyboard, start-frame keyframes, image-to-video plates, a deterministic finishing renderer, QA and delivery gates. Encodes the corrections from five productions (GENIUS/SICK/BOTH, LATEST/OUTDATED/BOTH, BERLOGA v1, v2 and v3): character and prop sheets, location anchors, explicit rule blocks, start-frame-only plates with short positive motion prompts and a pre-send lint, structured handoff state, rolling job pools with watchdogs and auth/balance stops, the storyboard-to-video validator, an edit list cut on measured hits, and a finishing pipeline (clean render, local dry-brush painter, grade, 9:16 by window plus outpaint, encode, verify, archive)."
-version: 2.2.1
+version: 2.2.2
 author: Sliday
 license: MIT
 triggers:
@@ -22,7 +22,20 @@ mutating: true
 
 This skill is an end-to-end pipeline. The song is the clock, the bibles carry identity, the storyboard script is the single source of truth, and generative models produce only frames, plates and the 9:16 outpaint. Everything else is deterministic code, the paint surface included.
 
-`scripts/` holds working tools. Copy them into the project's `tools/` folder. `motion.py`, `plate_refs.py`, `shot_audit.py`, `vertical_plan.py` and `reframe916.py` carry BERLOGA's paths, sheets and story rules as the worked example: edit `B` (and `HO`), `SHEETS` and the story rules for a new film. `gate.py` and `deliver.py` load the storyboard-to-video validator from a fixed path near the top of each file: point it at your copy. In `deliver.py`, set `REVIEWER` to the model that did the review. The montage builder is per-film code; BERLOGA 3's is in `examples/berloga3_build_montage.py`. `PLAYBOOK_v1.md` archives the first two films; it still holds the song-generation rules (its section 1: Lyria takes, the rhyme check, the hook in the first 2 s) and the text-film rules (its section 5: the shot index is `ceil(t0·fps)`, the fontTools glyph check).
+**Set up a project.** Run every script from the project root.
+1. Create `tools render docs source bibles/char keyframes clips frames sound boards jobs qa final`. Copy `scripts/*` into `tools/`, `render_finish.js` to `render/render.js`, and the two `vertical*.js` files into `render/`.
+2. Python: make a `.venv` in the project root (`plate_refs.py` and `plate_fal.py` call `.venv/bin/python`) with `numpy pillow opencv-python scipy numba fal-client`, and activate it, because other scripts call `python3`. Renderer: `npm i @napi-rs/canvas` and `npm pkg set type=module`. `ffmpeg` must be on the PATH.
+3. Keys: `REPLICATE_API_TOKEN` (keyframes, repairs, h3 plates, Luma), `FAL_KEY` (h3-max plates), `OPENROUTER_API_KEY` (captions, audits, 9:16 plan).
+4. Name shots `c01`, `c02`, …: `board.py`, `motion_profile.py` and `style_audit.py` match `c` plus digits.
+
+**Replace BERLOGA's content before the first paid call.** The scripts carry its story as the worked example:
+- `storyboard.py`: `S` (the shots), `CAST`, `SHEET`, `STYLE_REFS`, `BEATS`, `LOC`, `STATE_IN`, `rules()`, and the title, source path, duration and loudness in `project`.
+- `motion.py`: the story rules and the "naive oil painting" tempo and STYLE lines.
+- `plate_refs.py`, `shot_audit.py`, `vertical_plan.py`, `reframe916.py`: `B` (and `HO`; the project root for both when you have one folder), `SHEETS`, the two style paintings, `PROMPT`, and the `render/frames_v3` folder in `shot_audit.py`.
+- `render/render.js`: `FX`. `vertical.js`: `FOCUS`.
+- `deliver.py`: `MEDIA`, `REVIEWER`, `LIP`, `OBS_for` and every sentence in `REPORTS` and `tl`. They state BERLOGA's review results as passed evidence (lip-sync shots, loudness, "the user reviewed keyframes"), so an unedited run signs off checks nobody made.
+
+**Not public:** the storyboard-to-video validator that `gate.py` and `deliver.py` load, `vid2md`, and the `slopcore/` production folders. Without the validator, skip those two scripts and use section 7, step 6, plus the contact sheets of section 8 as the delivery check. The montage builder is per-film code; BERLOGA 3's is in `examples/berloga3_build_montage.py`. `PLAYBOOK_v1.md` archives the first two films; it still holds the song-generation rules (its section 1: Lyria takes, the rhyme check, the hook in the first 2 s) and the text-film rules (its section 5: the shot index is `ceil(t0·fps)`, the fontTools glyph check).
 
 | Script | Role |
 |---|---|
@@ -43,7 +56,7 @@ This skill is an end-to-end pipeline. The song is the clock, the bibles carry id
 | `fix.py` | flare repair with a keep-list from the frame caption and the bible's costume marks; writes a before/after strip |
 | `glow.py` | deterministic light: halo, spill and pulse, screen-blended onto a plate |
 | `extract.sh` | plates to 24 fps frames |
-| `render_finish.js` | no-text finishing renderer: canvas weave, grain, drift, embers, flashes synced to lightning and flame peaks in the plates. It has no `CLEAN=1` switch yet (BERLOGA's `render.js` has one; section 7) |
+| `render_finish.js` | no-text finishing renderer: canvas weave, grain, drift, embers, flashes synced to lightning and flame peaks in the plates. It plays `docs/shots.json` only: it has no `CLEAN=1` switch and does not read `docs/montage.json`, the offsets in `docs/plate_plan.json` or `ZOOM` (BERLOGA 3's own `render.js`, not shipped, did). Add what the film needs before sections 7 and 9 |
 | `audio_peaks.py` | measured hit map of the song: 400 ms loudness every 50 ms and every percussive hit with a strength, for cutting (section 9) |
 | `drybrush_v4.py` | **the painter**: dry-brush oil simulator over the clean frames (section 7, step 2); made BERLOGA 3 v20 |
 | `drybrush.py` | the v5 painter, **rejected** (v21, "doesn't feel like painting at all"); kept for reference only |
@@ -53,7 +66,7 @@ This skill is an end-to-end pipeline. The song is the clock, the bibles carry id
 | `vertical_panscan.js` | 9:16 pan-and-scan of the finished frames by the plan; the free fallback (section 15) |
 | `vertical.js` | 9:16 per-shot crop or pan with focal points, for recomposed shots |
 | `board.py` | storyboard board with the notes strip above each frame |
-| `gate.py`, `deliver.py` | storyboard-to-video approvals, evidence and final audit (validator at `~/Playground/story-board-reader/storyboard-to-video/scripts/validate_project.py`); `deliver.py` still names the LATEST master |
+| `gate.py`, `deliver.py` | storyboard-to-video approvals, evidence and final audit (validator at `~/Playground/story-board-reader/storyboard-to-video/scripts/validate_project.py`) |
 | `contact.py`, `at.py` | contact sheets for every review |
 | `qa_sheet.py` | BERLOGA-specific: five frames per shot from `frames/<id>`, one row per shot |
 | `trike_edit.py` | BERLOGA-specific: the war-trike repaint pass (a flare edit against the trike sheet) |
@@ -175,7 +188,7 @@ Run these steps in order once the 16:9 edit is final (sections 9 and 13). BERLOG
 - **Verify every frame of a render.** On a nearly full disk, 91 frames kept their previous content with no error (BERLOGA 3 v13). Touch a marker before rendering and count frames older than it; check free disk space first.
 
 **2. Paint: `scripts/drybrush_v4.py`.** One consistent paint surface over a film mixed from several models comes from a local, deterministic dry-brush painter, not from a video restyle model.
-- **Run:** `drybrush_v4.py palette <clean_frames> palette.json`, then `drybrush_v4.py video <clean_frames> <out_dir> palette.json cuts.json --workers N`, where `cuts.json` lists the frame index of every hard cut (stroke state resets there). Give each process type a private `NUMBA_CACHE_DIR`: spawned pool workers import the script as `__mp_main__`, and numba's on-disk cache breaks under that name. Pre-generate the canvas (`frames` mode on one frame) before a multi-worker run; it caches as `canvas_<W>x<H>_*.npy` next to the script. `DRYBRUSH_SIZE=1080x1920` paints 9:16.
+- **Run:** `drybrush_v4.py palette <clean_frames> palette.json`, then `drybrush_v4.py video <clean_frames> <out_dir> palette.json cuts.json --workers N`, where `cuts.json` lists the frame index of every hard cut (stroke state resets there). Pre-generate the canvas (`frames` mode on one frame) before a multi-worker run; it caches as `canvas_<W>x<H>_*.npy` next to the script. `DRYBRUSH_SIZE=1080x1920` paints 9:16.
 - **What it does:** one procedural woven canvas for the whole film; a limited palette (BERLOGA 3: 18 pigments, k-means over the film plus white, black, ultramarine, scarlet, gold, glow green and umber) mixed Kubelka-Munk into about 600 mixes; bristle layers from large to fine, bent along the structure-tensor flow, the smaller ones gated by the remaining error; dry deposit on the weave, paint pick-up and unmixed streaks; thin dark lines, bright accents and white-teal eye dots (all three requested by Stas); a glaze toward the source; raking light with sheen.
 - **Temporal stability:** a fixed stroke grid, orientation smoothed and mix held within a shot, state reset at cuts. Flicker ratio about 1.0 against the source.
 - **Speed:** about 2–4 s per frame per worker, roughly 30 minutes for the 4,752-frame film on 13 workers.
@@ -193,7 +206,7 @@ Run these steps in order once the 16:9 edit is final (sections 9 and 13). BERLOG
 ## 8. Review loop
 - **Contact sheets for every pass:** keyframes, plates (start, middle, last frame), the full film every 3 s, and the vertical cut.
 - **The user's notes come as single images:** answer each one with a named rule, regenerate exactly the affected shots, and show the before/after.
-- **vid2md** (`~/Playground/vid2md`, `uv run video-watch … --provider openrouter --model google/gemini-2.5-flash --skip-audio`) gives an independent timeline at about $0.1. It's good for catching text and blank frames.
+- **vid2md** (private tool, `~/Playground/vid2md`, `uv run video-watch … --provider openrouter --model google/gemini-2.5-flash --skip-audio`) gives an independent timeline at about $0.1. It's good for catching text and blank frames.
 
 ## 9. Coverage grammar, durations and montage (BERLOGA 3 v4–v5, Stas: "more varied angles"; "close, medium, long + перебивка = detail")
 - **Plan coverage, not single shots.** Per lyric section, plan a WIDE (establish), a MEDIUM (action), a CLOSE-UP (emotion) and at least one DETAIL insert ("перебивка": an eye, a spout, a wheel, a prop). Vary camera height (worm's-eye, low, eye level, high, bird's-eye) and view (frontal, three-quarter, profile, from behind, over the shoulder). A storyboard where 38 of 42 shots were eye-level frontal wides read as monotonous.
@@ -373,6 +386,7 @@ Run this once the deliverables pass section 7, step 6, and the user has signed o
 **Dressing and props that wait in the room** (c02/c04): hats hung on pegs in a sleep shot got teleported onto the sleepers after 3 s, and one 10 s take of sleep → wake → dress grew bagels from nowhere. Split dressing into short sub-shots, one item per lyric phrase (bagel bandolier on "Конфетки-бараночки", shawl on "Прощанье-славяночки"), and cut each plate before it drifts. New sub-shots carry full prompts in `docs/motion_new.json`. Keep characters who must not change out of the start frame: a half-visible mother at the frame edge picked up the father's bagels. Re-state "eyes open and glowing" inside the beat where something passes over the face.
 
 ## Changelog
+- **2.2.2 (2026-12-24):** Setup steps, and the list of BERLOGA content to replace. `rep.py` and `fal.py` create `jobs/`, survive a dropped poll and exit 1 on failure; the Replicate watchdog now cancels the job. `kf.py` passes HTTP errors to `pool.py`, so the pool stops on an empty balance. The JS renderers work in paths with spaces, and `render_finish.js` takes its length from `docs/shots.json`. `board.py` runs again. `fix.py` keeps every backup and no longer needs macOS.
 - **2.2.1 (2026-12-23):** Scripts resolve paths from the home folder instead of one user's absolute path; `fal.py` uses the environment's Python. Setup text names the validator path and `REVIEWER`.
 - **2.2.0 (2026-10-05):** BERLOGA 3 v4 to v22. Section 7 is now the finishing pipeline in order (clean render, painter v4, grade, 9:16, encode, verify), with the v5 painter, video restyle models and the judged look-dev marked as rejected. The song stays unaltered (music drops rejected). 9:16 defaults to the 62.5% window plus Luma outpaint; pan-and-scan is the free fallback. Montage cuts snap to measured hits (the beat grid lagged, not led). Inserts start from crops of approved frames. New section 19, archive and cleanup. The script table lists the finishing scripts; the fal reference rules and frames on twos moved into section 5.
 - **2.1.1 (2026-10-04):** `storyboard.py` writes `framing` at the top level of each `project.json` shot, where the storyboard-to-video validator reads it.
