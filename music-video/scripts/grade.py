@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""grade.py still <in.png> <out.jpg> | video <in.mp4> <out.mp4> -- Stas's grade for the painted master (2026-10-05):
-1. tone curve (RGB master curve read from his screenshot; it lowers the gamma: mids 0.53 -> 0.39, steeper highlights)
+"""grade.py still <in.png> <out.jpg> | video <in.mp4> <out.mp4> -- the user's grade for the painted master (BERLOGA 3):
+1. tone curve (RGB master curve read from a curve screenshot; it lowers the gamma: mids 0.53 -> 0.39, steeper highlights)
 2. clarity: high-radius, low-amount unsharp on luminance (Gaussian sigma CLAR_SIGMA, amount CLAR_AMT)
 3. soft sharpening: small-radius, low-amount unsharp on luminance (sigma SHARP_SIGMA, amount SHARP_AMT)
 Monotone cubic interpolation of the curve; luminance-only unsharp, so colours don't fringe. Video: decode -> grade -> encode, song copied."""
