@@ -1,7 +1,7 @@
 ---
 name: local-recurring-activity-planning
-version: 1.1.0
-description: "Use when someone keeps meaning to do a nearby activity every week and never does: a weekly practice room, a standing court booking, a gym visit before work, a Tuesday class. Picks one venue by adherence, verifies price and equipment first-party, sets up a trial then a finite block."
+version: 1.1.1
+description: "Use when someone keeps meaning to do a nearby activity every week and never does: a weekly practice room, a standing court booking, a gym visit before work, a Tuesday class. Picks one venue by adherence, verifies price and equipment first-party, plans a trial then a finite block. For music rehearsal rooms, prefer music-practice-space-finding if installed."
 author: Sliday
 license: MIT
 triggers:
@@ -157,7 +157,7 @@ Default commitment design:
 
 1. one paid trial at the proposed time;
 2. if the venue works, reserve the same slot for 6–8 weeks;
-3. put the recurring calendar event in place only after venue confirmation;
+3. after venue confirmation, give the user the recurring event details to add (add it yourself only if they ask);
 4. review once at the end of the block: continue, change time/place, or stop.
 
 This is enough structure to create momentum without turning the activity into administration.

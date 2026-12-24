@@ -1,7 +1,7 @@
 ---
 name: agent-visual-verification
 description: "Use when a coding agent needs trustworthy screenshot evidence: a layout change cannot be confirmed, a capture came back blank or clipped, an MCP screenshot tool is configured but never invoked, or a screenshot binary needs auditing before install."
-version: 1.1.0
+version: 1.2.0
 author: Sliday
 license: MIT
 triggers:
@@ -24,6 +24,8 @@ mutating: true
 ## Contract
 
 Give an agent a narrow, trustworthy visual evidence path for rendered web interfaces. Select the lightest suitable camera, install it without modifying the application repository, connect it to the active harness when useful, and prove the complete path with a real capture plus visual inspection.
+
+If a working camera is already available and the user did not ask to install or assess one, use it: skip sections 2 to 4 and capture (rung B or D), then inspect (rung E). Items 4 and 5 below, and rungs C and D, apply only when you connect a camera to a harness.
 
 A successful setup is not “the binary runs.” It is:
 
@@ -124,12 +126,13 @@ Load the resulting image and state what is visibly present. This catches blank, 
 
 ## 6. Runtime gotchas that mimic tool failure
 
-Two conditions look like a broken camera and are not:
+Three conditions look like a broken camera and are not:
 
 - **Wrong or missing extension.** An image written as `capture.img` may be read as text by multimodal readers, returning garbage or a refusal. Save `.png`, `.jpg`, or `.webp` matching the actual bytes, and confirm file type independently of the filename.
 - **CDN error body.** A response carrying `NoSuchKey`, `AccessDenied`, or a 403 page means the URL is stale or hotlink-protected. Re-resolve from the live page before reporting the image unavailable.
+- **Capture before render.** The camera fired before the page drew, so the PNG is valid but blank or partly drawn. Wait for the target selector or a fixed delay, then recapture. If content is clipped, enlarge the viewport or capture the full page or selector.
 
-Both write a non-zero file that survives a byte check and fails visual inspection. Rung E catches them.
+All three write a non-zero file that survives a byte check and fails visual inspection. Rung E catches them.
 
 ## 7. Visual checkpoint patterns
 
@@ -173,8 +176,8 @@ Report concisely:
 - [ ] Installed outside the application repository; repo status unchanged
 - [ ] CLI produced a real readable image at a known path with non-zero bytes
 - [ ] File type confirmed independently of the filename and extension
-- [ ] Harness discovery listed the intended tool on the intended transport
-- [ ] One integration-level capture returned pixels and structured metadata
+- [ ] When connecting a harness: discovery listed the intended tool on the intended transport
+- [ ] When connecting a harness: one integration-level capture returned pixels and structured metadata
 - [ ] Pixels opened and described, not inferred from an exit code
 - [ ] Capture parameters recorded: URL, selector, viewport, scale, timestamp
 - [ ] Reload or fresh-session requirement stated to the user

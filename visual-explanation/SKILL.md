@@ -1,6 +1,6 @@
 ---
 name: visual-explanation
-version: 1.1.0
+version: 1.1.1
 description: "Use when explaining a concept with HTML or visuals. Choose the lightest useful medium, build the actual artifact, and verify its meaning, layout, and playback."
 author: Sliday
 license: MIT

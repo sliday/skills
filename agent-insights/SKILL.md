@@ -1,7 +1,7 @@
 ---
 name: agent-insights
 description: "Use when analyzing development-agent session patterns across Claude, Codex, Gemini, Kimi, claude-mem, and Hermes without exporting raw transcripts. Generates a private aggregate-only HTML report of project concentration, work modes, correction loops, friction, and verification gaps."
-version: 1.0.0
+version: 1.0.1
 author: Sliday
 license: MIT
 triggers:
@@ -75,6 +75,8 @@ python3 <skill-dir>/scripts/build_report.py --self-test
 python3 <skill-dir>/scripts/build_report.py \
   --check ~/.hermes/cache/agent-insights/report.html
 ```
+
+If you chose other destinations, pass both files: `--check <html> --check-json <json>`. Without `--check-json`, the check reads `report-data.json` beside the HTML.
 
 Confirm all of the following:
 

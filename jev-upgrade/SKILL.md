@@ -1,6 +1,6 @@
 ---
 name: jev-upgrade
-version: 1.0.0
+version: 1.0.1
 description: Use when a user requests a Jev upgrade or lower classifier cost and latency. Audits LLM classification, routing, scoring, and verification calls for a Jev migration with batched decisions and bounded parallel inference.
 author: Sliday
 license: MIT
@@ -25,11 +25,11 @@ Trace each candidate from input through inference to persistence and user-visibl
 
 Keep text generation, arithmetic, identity resolution, authorization, and exact rules in their existing layers. Jev may select an intent before a generative answer. It cannot replace the answer-writing step. Preserve cheap deterministic branches when they meet the requirement.
 
-Read the current [OpenRouter Decisions API](https://openrouter.ai/docs/api/api-reference/alphadecisions/submit-a-decisions-request) and [classification cookbook](https://openrouter.ai/docs/cookbook/evaluate-and-optimize/jev-classification) before writing integration code. Check the [Jev guide](https://jev-guide.vercel.app/) against provider contracts. Build a source-grounded inventory for the target project.
+Read the current [OpenRouter Decisions API](https://openrouter.ai/docs/api/api-reference/decisions/submit-a-decisions-request) and [classification cookbook](https://openrouter.ai/docs/cookbook/evaluate-and-optimize/jev-classification) before writing integration code. Check the [Jev guide](https://jev-guide.vercel.app/) against provider contracts. Build a source-grounded inventory for the target project.
 
 ## Replace generated decisions
 
-Use `https://openrouter.ai/api/alpha/decisions` with server-side credentials. Verify the current request and response schema through official documentation and an authorized live probe. A chat-completions model-name swap does not establish a Decisions API integration.
+Use `https://openrouter.ai/api/v1/decisions` with server-side credentials. Existing calls to `/api/alpha/decisions` can move with the same body; OpenRouter marks the alpha shape as subject to change. Verify the current request and response schema through official documentation and an authorized live probe. A chat-completions model-name swap does not establish a Decisions API integration.
 
 Choose the supported decision type that fits the task: Choice for one label, Score for an anchored scale, or Noul for a proposition's probability. Define labels and score levels before evaluation. Map ranges in code and evaluate semantic equivalence against the old outputs.
 
