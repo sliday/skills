@@ -41,8 +41,9 @@ def _bare_windows_end(text, match):
     end = match.end()
     quote = text[match.start() - 1:match.start()]
     if quote in ('"', "'", '`'):
-        # A quote before a letter is an apostrophe in the name, not the closing quote.
-        rest = re.match(r'(?:[^\r\n/\\:*?"<>|' + quote + ']|' + quote + r'(?=\w)){0,60}(?=' + quote + r'(?!\w))', text[end:])
+        # Only ' can be part of a name: before a letter it is an apostrophe.
+        inner, close = (r"|'(?=\w)", r"'(?!\w)") if quote == "'" else ('', quote)
+        rest = re.match(r'(?:[^\r\n/\\:*?"<>|' + quote + ']' + inner + '){0,60}(?=' + close + ')', text[end:])
         if rest:
             return end + rest.end()
     first = re.match(r"(?:['\u2019]\w+)+", text[end:])

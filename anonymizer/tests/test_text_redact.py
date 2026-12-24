@@ -108,7 +108,7 @@ class TextTests(unittest.TestCase):
     def test_bare_windows_user_name_forms_in_each_context(self):
         names = ["O'Brien", "D'Angelo Smith", "Pat O'Brien", 'Pat O\u2019Brien', 'alice smith', 'alice van dyke',
                  'Alice van der Berg', 'Alice J. Smith', 'Mary-Jane Watson', '\u738b \u5c0f\u660e', 'Jos\u00e9 \u00c1lvarez']
-        contexts = ['{}', '{}\nnext', 'Home: {}.', '"{}"', "'{}'", '`{}`', "open('{}') now", '{{"home": "{}"}}', "'{}', 'b'"]
+        contexts = ['{}', '{}\nnext', 'Home: {}.', '"{}"', "'{}'", '`{}`', "open('{}') now", '{{"home": "{}"}}', "'{}', 'b'", '"{}"and more', '`{}`and more']
         for name in names:
             for context in contexts:
                 with self.subTest(name=name, context=context):
