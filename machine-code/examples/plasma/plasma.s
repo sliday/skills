@@ -912,6 +912,8 @@ shot:                             // --shot OUT.bmp W H SEC
   stur w9, [x1, #2]               // file size
   mov x2, #54
   bl  _write
+  cmp x0, #54
+  b.ne 3f
   lsl w25, w21, #2
 2: mov w0, w23
   mov x1, x26

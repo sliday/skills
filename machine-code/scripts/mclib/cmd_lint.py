@@ -11,7 +11,9 @@ flow graph per function -> forward dataflow with two facts per register:
 Local functions get a summary (what they keep, kill, need), iterated until it is stable.
 """
 import argparse
+import bisect
 import collections
+import functools
 import heapq
 import json
 import os
@@ -45,6 +47,10 @@ CODES = {
     "half-read": "warn: a narrower lane is read after a wider float went into the register: those are bits of a mantissa",
     "stale-arg": "warn: x1 goes into a call as the call before left it: nobody set this argument",
     "lost-base": "warn: add or sub of a register with itself right after a constant went into it: the base is gone",
+    "split-atom": "error: code relies on a neighbour the linker may delete or move: .subsections_via_symbols makes each named label an atom of its own",
+    "contract": "error: a routine breaks its own `lint:` contract, or the contract cannot be read",
+    "dropped-result": "warn: nobody looks at the count or status of a write, read, rename or text conversion: data is lost without a sound",
+    "delay-load": "error, with --delay-load: ld -delay_framework turns this GOT load into a bl, and x30 is not saved here",
     "relies-on-leaf": "info: needs a register that this local callee happens to spare or set",
     "neg-index": "info: w result that can be negative used as a 64-bit index",
     "indirect": "info: br target unknown, code behind it not followed",
@@ -89,7 +95,7 @@ VSEL = {"stringWithFormat:": 2, "initWithFormat:": 2, "appendFormat:": 2, "strin
 
 # ------------------------------------------------------------------ object file
 class Sect:
-    __slots__ = ("name", "addr", "data", "code", "rel")
+    __slots__ = ("name", "addr", "data", "code", "rel", "diff")
 
 
 def read_obj(d, base):
@@ -119,7 +125,7 @@ def read_obj(d, base):
             s = Sect()
             s.name, s.addr, s.code = ",".join(nm), base + addr, bool(fl & 0x80000400) and nm[0] != "__DWARF"
             s.data = d[fo:fo + sz] if fl & 0xFF not in (1, 12, 18) else bytes(min(sz, 1 << 16))
-            s.rel, add = {}, 0
+            s.rel, s.diff, add, sub = {}, {}, 0, None
             for i in range(nr if nm[0] not in ("__DWARF", "__LD") else 0):
                 a, r = struct.unpack_from("<iI", d, ro + 8 * i)
                 sn, ty = r & 0xFFFFFF, r >> 28
@@ -132,6 +138,15 @@ def read_obj(d, base):
                         add = struct.unpack_from("<q", s.data, a)[0]
                 else:
                     n, t, add = None, base + struct.unpack_from("<Q", s.data, a)[0] if ty == 0 else None, 0
+                if ty == 1:                         # label - label: the second label, the first is in the next entry
+                    sub = (a, syms[sn][1] if (r >> 27) & 1 else None)
+                    continue
+                if ty == 0 and sub and sub[0] == a:
+                    w = 1 << ((r >> 25) & 3)
+                    if t is not None and sub[1] is not None and (r >> 27) & 1:
+                        s.diff[s.addr + a] = t - sub[1] + int.from_bytes(s.data[a:a + w], "little", signed=True)
+                    sub, add = None, 0
+                    continue
                 if ty != 1:
                     s.rel[s.addr + a] = (n, None if t is None else t + add, 2 if ty in (8, 9) else ty in (5, 6, 7))
                 add = 0
@@ -147,6 +162,7 @@ def read_obj(d, base):
         if h[1] in (1, 8) and h[2] & 2:
             s = Sect()
             s.name, s.addr, s.code, s.rel = common._cstr(d, H[ss][4] + h[0]), at, bool(h[2] & 4), {}
+            s.diff = {}
             s.data = d[h[4]:h[4] + h[5]] if h[1] == 1 else bytes(min(h[5], 1 << 16))
             by[i] = s
             sects.append(s)
@@ -167,6 +183,23 @@ def read_obj(d, base):
     return sects, syms
 
 
+def atom_starts(d, base):
+    """Addresses where ld may cut this Mach-O object, or [] when the file is one piece."""
+    if d[:4] != b"\xcf\xfa\xed\xfe" or not struct.unpack_from("<I", d, 24)[0] & 0x2000:
+        return []
+    off, out = 32, set()
+    for _ in range(struct.unpack_from("<I", d, 16)[0]):
+        cmd, size = struct.unpack_from("<II", d, off)
+        if cmd == 2:
+            so, n, st = struct.unpack_from("<III", d, off + 8)
+            for i in range(n):
+                sx, ty, _se, desc, val = struct.unpack_from("<IBBHQ", d, so + 16 * i)
+                if not ty & 0xE0 and ty & 0x0E == 0x0E and not desc & 0x200 and not re.match(r"ltmp\d+$", common._cstr(d, st + sx)):
+                    out.add(base + val)             # 0x200: .alt_entry, stays with the code above it
+        off += size
+    return sorted(out)
+
+
 # ------------------------------------------------------------------ instructions
 REG = re.compile(r"(?<![\w.])(?:([xw])(\d+|zr)|(w?sp)|([bhsdqvz])(\d+)(?:\.(\d*)([bhsdq]))?)\b(?:\[(\d+)\])?")
 RNG = re.compile(r"([vz])(\d+)(\.\w+)?\s*-\s*[vz](\d+)(?:\.\w+)?")
@@ -184,6 +217,7 @@ FR = re.compile(r"^(b\.\w+|bc\.\w+|cs(el|inc|inv|neg|etm?)|cinc|cinv|cneg|fcsel|
 ZERO = re.compile(r"^(eor|sub|subs|bic|cmeq|cmhs|cmge|fsub)$")
 
 
+@functools.lru_cache(None)
 def split_ops(s):
     out, depth, cur = [], 0, ""
     for c in s:
@@ -196,6 +230,7 @@ def split_ops(s):
     return out + [cur.strip()] if cur.strip() else out
 
 
+@functools.lru_cache(None)
 def regs_in(op):
     """-> [(reg, reads or writes upper half, bytes, spelled, element or None)], xzr kept as None."""
     def expand(m):
@@ -218,6 +253,7 @@ def regs_in(op):
     return out
 
 
+@functools.lru_cache(None)
 def imm(s):
     m = re.fullmatch(r"#?(-?(?:0x[0-9a-fA-F]+|\d+))(?:,?\s*lsl #(\d+))?", s.strip())
     return int(m.group(1), 0) << int(m.group(2) or 0) if m else None
@@ -379,6 +415,7 @@ class Prog:
         self.glob, self.name, self.named, self.undef = {}, {}, {}, set()
         self.globs, self.taken, self.norows_ok, self.files = set(), set(), [], []
         self.have_rows, self.soft = True, set()
+        self.atoms, self.contract, self.byname, self.shared, self.notes, self.tables = [], {}, {}, {}, [], {}
 
     def is_code(self, a):
         return a in self.insns and (a in self.rows or a in self.soft or not self.rows or a >> 28 in self.norows_ok
@@ -395,6 +432,24 @@ class Prog:
             return None
         e = s.data.find(b"\0", a - s.addr)
         return s.data[a - s.addr:e].decode("utf-8", "replace") if e >= 0 else None
+
+    def table(self, base, at, size, signed, shift):
+        """Targets of a jump table of `label - base` entries: read until an entry is no address of code."""
+        key = (base, at, size, signed, shift)
+        if key in self.tables:
+            return self.tables[key]
+        s, out = self.sect(at), []
+        while s and at + size <= s.addr + len(s.data) and not (at in self.rows and self.is_code(at)) and len(out) < 4096:
+            n = s.diff.get(at)
+            if n is None:
+                n = int.from_bytes(s.data[at - s.addr:at - s.addr + size], "little", signed=signed)
+            t = base + (n << shift)
+            if t & 3 or not self.is_code(t) or t not in self.insns:
+                break
+            out.append(t)
+            at += size
+        self.tables[key] = sorted(set(out))
+        return self.tables[key]
 
     def ptr(self, a):
         """The relocated pointer stored at a."""
@@ -461,11 +516,12 @@ def add_source(P, path, idx, extra=()):
         else:
             r = None
         if not r or r.returncode:
-            die("%s does not assemble for arm64 %s (%s):\n%s" % (path, P.os, "give the folder with -I" if "find include file" in err
-                else "try --os", "\n".join(err.strip().splitlines()[:12])))
+            die("%s does not assemble for arm64 %s (%s):\n%s" % (path, P.os, "give the folder with -I" if "find include file" in err else "try --os"
+                if re.search(r"unknown directive|unsupported|@(GOT)?PAGE|:lo12:|:got|unexpected token in '\.section'|relocation", err) else "clang says", "\n".join(err.strip().splitlines()[:12])))
         with open(obj, "rb") as f:
             data = f.read()
         sects, syms = read_obj(data, base)
+        P.atoms += atom_starts(data, base)
         rows = line_rows(obj, full)
     P.sects += sects
     for n, a, g in syms:
@@ -574,7 +630,7 @@ def add_listing(P, path, idx, arch):
         die("%s: words do not match their intents, fix that first (mc words %s)" % (path, path), 1)
     base = idx + 1 << 28
     s = Sect()
-    s.name, s.addr, s.data, s.code, s.rel = "text", base + (r["base"] & 0xFFF), r["code"], True, {}
+    s.name, s.addr, s.data, s.code, s.rel, s.diff = "text", base + (r["base"] & 0xFFF), r["code"], True, {}, {}
     P.sects.append(s)
     load_code(P, s)
     labels = set(cmd_words.LABELS)
@@ -599,6 +655,110 @@ def add_listing(P, path, idx, arch):
                 P.globs.add(a)
 
 
+# ------------------------------------------------------------------ contracts
+class Contract:
+    __slots__ = ("returns", "clobbers", "takes", "noreturn", "at")
+
+    def __init__(self, at):
+        self.returns, self.clobbers, self.takes, self.noreturn, self.at = None, None, set(), False, at
+
+
+VERBS = "global|returns|clobbers|takes|noreturn"
+
+
+def reg_list(text):
+    """"x19-x28, d8, flags" -> register names of the dataflow, or None."""
+    out = set()
+    for w in re.split(r"[,\s]+", re.sub(r"\(.*", "", text).strip()):
+        m = re.fullmatch(r"([xwvqdsz])(\d+)(?:-([xwvqdsz])(\d+))?", w)
+        if w in ("flags", "nzcv"):
+            out.add("nzcv")
+        elif m and (m.group(3) or m.group(1)) == m.group(1) and int(m.group(2)) <= int(m.group(4) or m.group(2)) < (31 if m.group(1) in "xw" else 32):
+            for k in range(int(m.group(2)), int(m.group(4) or m.group(2)) + 1):
+                r = ("x" if m.group(1) in "xw" else "v") + str(k)
+                out.add(r)
+                if r in UP and m.group(1) in "vqz":
+                    out.add(UP[r])
+        else:
+            return None
+    return out
+
+
+def read_contracts(P, f, path, text, inc=(), depth=0):
+    """`lint: global REGS` for the file, `lint: returns|clobbers|takes REGS` and `lint: noreturn` for the next label or for `NAME:`."""
+    src = text.splitlines()
+    lines = {}
+    if not depth:
+        for a in sorted(P.insns):
+            if a >> 28 == f and a in P.loc and P.loc[a][0] == path:
+                lines.setdefault(P.loc[a][1], a)
+    for k, ln in enumerate(src, 1):
+        m = re.match(r'\s*\.include\s+"([^"]+)"', ln)
+        if m and depth < 4:
+            for d in (os.path.dirname(os.path.abspath(path)), *inc):
+                p = os.path.join(d, m.group(1))
+                if os.path.isfile(p):
+                    with open(p, encoding="utf-8", errors="replace") as h:
+                        read_contracts(P, f, p, h.read(), inc, depth + 1)
+                    break
+        m = re.search(r"(?://|/\*|#|;)(.*?)\blint:\s*(.*)", ln)
+        if not m or re.match(r"ok\b", m.group(2)):
+            continue
+        if m.group(1).strip() and not re.match(r"(?:[\w.$]+:\s*)?(?:%s)\b" % VERBS, m.group(2)):
+            continue                                # prose with the word in it
+        for clause in m.group(2).replace("*/", "").split(";"):
+            c = re.match(r"\s*(?:([\w.$]+):\s*)?(%s)\b\s*(.*)$" % VERBS, clause)
+            regs = reg_list(c.group(3)) if c and c.group(2) != "noreturn" else set()
+            if not c or regs is None:
+                P.notes.append((path, k, "cannot read `%s`. Forms: global REGS, returns REGS, clobbers REGS, takes REGS, noreturn, each also as NAME: ...; "
+                                "REGS like x19-x28, d8, flags" % clause.strip()))
+                continue
+            name, verb = c.group(1), c.group(2)
+            if verb == "global":
+                P.shared.setdefault(f, set()).update(regs)
+                continue
+            if name:
+                con = P.byname.setdefault((f, name), Contract((path, k)))
+            elif verb == "noreturn" and re.match(r"[_a-zA-Z]", re.sub(r"\(.*", "", c.group(3)).strip()):
+                for n in re.findall(r"[\w.$]+", re.sub(r"\(.*", "", c.group(3))):
+                    P.byname.setdefault((f, n), Contract((path, k))).noreturn = True
+                continue
+            else:
+                j = k if re.match(r"\s*[\w.$\"]+:", ln) else next((n for n in range(k + 1, len(src) + 1) if re.match(r"\s*[\w.$\"]+:", src[n - 1])), None)
+                skipped = [n for n in range(k + 1, j or k) if re.match(r"\s*[a-z]", src[n - 1])]
+                at = min((n for n in lines if j and n >= j), default=None)
+                if at is None or skipped or depth:
+                    P.notes.append((path, k, "`%s` stands above no routine: put it right above the label, or write NAME: %s" % (verb, clause.strip())))
+                    continue
+                con = P.contract.setdefault(lines[at], Contract((path, k)))
+            if verb == "noreturn":
+                con.noreturn = True
+            elif verb == "takes":
+                con.takes |= regs
+            else:
+                setattr(con, verb, (getattr(con, verb) or set()) | regs)
+
+
+def bind_names(P):
+    """A `NAME:` contract goes to the routine of that name in its own file, else to the global one of another file, else to an external call."""
+    called = {i.rel[0] for i in P.insns.values() if i.rel}
+    for (f, n), c in list(P.byname.items()):
+        at = [a for a, x in P.name.items() if x == n and a in P.insns and (a >> 28 == f or a in P.globs)]
+        a = min(at, key=lambda a: (a >> 28 != f, a), default=None)
+        if a is None:
+            P.byname.setdefault(n, c)
+            if n not in called:
+                P.notes.append((*c.at, "no routine here is named %s, and nothing calls one" % n))
+            continue
+        old = P.contract.setdefault(a, c)
+        if old is not c:                            # it has one above its label too: both count
+            old.noreturn |= c.noreturn
+            old.takes |= c.takes
+            for verb in ("returns", "clobbers"):
+                if getattr(c, verb) is not None:
+                    setattr(old, verb, (getattr(old, verb) or set()) | getattr(c, verb))
+
+
 # ------------------------------------------------------------------ dataflow
 class State:
     __slots__ = ("o", "v", "m")
@@ -609,9 +769,11 @@ class State:
         return s
 
 
-def entry_state():
+def entry_state(takes=()):
     s = State()
     s.o = dict(ORIG0, sp=DEF)
+    for r in takes:
+        s.o[r] = fs([A])
     s.v = {r: ("o", r) for r in ALL}
     s.v["sp"] = ("s", 0)
     s.m = {}
@@ -638,6 +800,7 @@ class Summary:
     """reg -> 'kept' | 'set' | 'dead' at return, plus registers needed from the caller."""
     def __init__(self):
         self.out = None
+        self.thru = set()           # registers that some path hands back as they came
         self.need = {}
         self.returns = True
 
@@ -654,6 +817,15 @@ class Lint:
         self.found = {}
         self.seen = set()
         self.entries, self.strict = set(), set()
+        self.wish = {}              # local callee -> registers its callers read after it, for --contracts
+
+    def private(self, e):
+        return e not in self.P.globs and e not in self.P.taken
+
+    def allowed(self, e):
+        """Registers this routine may hand back changed, by its contract or by the shared state of its file."""
+        c = self.P.contract.get(e)
+        return (c.returns or set() if c else set()) | (self.P.shared.get(e >> 28, set()) if self.private(e) else set())
 
     # -------- findings
     def hit(self, sev, code, a, msg, key=None):
@@ -697,7 +869,11 @@ class Lint:
             mine = [a for a in P.insns if a >> 28 == f]
             if mine and not any(a >> 28 == f for a in roots):
                 roots.update([a for a in sorted(mine) if ok(a)][:1])
-        self.entries = roots | called
+        jumped = {self.callee(i)[0] for i in P.insns.values() if i.kind in ("b", "bcond")}
+        self.entries = roots | called | {a for a in P.contract if a in jumped}
+        for a, c in P.contract.items():
+            if a not in self.entries and a not in P.name:
+                P.notes.append((*c.at, "this contract stands above a label that nothing calls"))
         self.strict = set(roots)
 
     # -------- transfer
@@ -757,12 +933,14 @@ class Lint:
                         elif at is not None and size >= 8 and at % 8 == 0:
                             x = st.m.get(at)
                             h = st.m.get(at + 8) if size == 16 else None
+                        elif bv and bv[0] == "a" and i.mem[1] is None and not i.mem[2] and re.match(r"ldr(sw|s?h|s?b)?$", mn):
+                            x = ("t", bv[1], {"b": 1, "h": 2}.get(mn[-1], 4), "s" in mn or mn == "ldr")
                         elif i.rel and not i.rel[2] and len(regs) == 1:
                             t = P.resolve(i.rel)
                             x = ("m", t) if t is not None and size == 8 else None
                         elif i.rel and i.rel[2] == 2:
-                            x = ("t",)
-                        elif bv == ("t",):
+                            x = ("tlv",)
+                        elif bv == ("tlv",):
                             x = ("g", "_tlv_get_addr")
                         elif i.rel and i.rel[2]:
                             t = P.resolve(i.rel)
@@ -883,6 +1061,10 @@ class Lint:
                     return ("n", i.addr)
             if a == U:
                 return U
+            for t, b, sh_ in ((sv[1], a, ops[3] if len(ops) > 3 else ""), (a, sv[1], "" if len(ops) == 3 else "no")):
+                if not sub and t and t[0] == "t" and len(t) == 4 and b and b[0] == "a" and sh_ != "no":
+                    m = re.search(r"#(\d+)", sh_)
+                    return ("j", b[1], t[1], t[2], t[3] or "sxt" in sh_, int(m.group(1)) if m else 0)
             if a and a[0] == "a" and not sub:
                 return ("a", a[1], False)
             if not sub and sv[1] and sv[1][0] == "a" and k[1] is None:
@@ -922,6 +1104,9 @@ class Lint:
         """Effects of a call. False when it does not return."""
         o, v = st.o, st.v
         s = self.sum.get(local) if local is not None else None
+        con = self.P.contract.get(local) if local is not None else self.P.byname.get(ext)
+        shared = self.allowed(local) if local is not None else con.returns or set() if con else set()
+        before = (dict(o), dict(v)) if con or shared else None
         if rec:
             sp = v["sp"]
             if sp and sp[0] == "s" and sp[1] % 16:
@@ -937,7 +1122,7 @@ class Lint:
                 v[r] = None
         if local is None and (ext or "").lstrip("_") in NORETURN:
             return False
-        if s and not s.returns:
+        if s and not s.returns or con and con.noreturn:
             return False
         if (ext or "").lstrip("_") in SPARING:
             for r in SPARING[ext.lstrip("_")]:
@@ -971,6 +1156,21 @@ class Lint:
                     o[r] = fs([("K", i.addr, "wrote")])
                 else:
                     o[r] = fs([("W", i.addr)])
+        if before:
+            bad = fs([("K", i.addr, "contract")])
+            for r in ALL:
+                if r == "x30":
+                    continue
+                if r in shared:
+                    if v[r] != before[1][r] or o[r] != before[0][r]:
+                        o[r], v[r] = DEF | before[0][r] if s and r in s.thru else DEF, None
+                elif con and con.clobbers is not None:
+                    if r in con.clobbers or r == "nzcv":
+                        o[r], v[r] = DEF if r in RESULT and con.returns is None else bad, None
+                    else:
+                        o[r], v[r] = before[0][r], before[1][r]
+                elif con and con.returns is not None and r in RESULT and v[r] != before[1][r]:
+                    o[r], v[r] = bad, None
         o["x30"], v["x30"] = DEF, None
         sp = v["sp"]
         if sp and sp[0] == "s":
@@ -1067,7 +1267,7 @@ class Flow:
     def __init__(self, L, entry):
         self.L, self.P, self.entry = L, L.P, entry
         self.strict = entry in L.strict
-        self.need, self.resets = {}, False
+        self.resets = False
         self.f = self
         self.unresolved = False
 
@@ -1109,7 +1309,8 @@ class Flow:
         return False
 
     def flow(self, skip):
-        ins = {self.entry: entry_state()}
+        c = self.P.contract.get(self.entry)
+        ins = {self.entry: entry_state(c.takes if c else ())}
         work, exits, edges, clash, off = [self.entry], {}, set(), {}, set()
         queued = {self.entry}
         n = 0
@@ -1227,7 +1428,15 @@ class Flow:
                 o2, e2 = self.go(t, st.copy(), a, rec)
                 out, ex, t = out + o2, ex + e2, t + 4
             return out, ex
-        if st.v["sp"] == ("s", 0) and st.v["x30"] == ("o", "x30") and not (x and x[0] == "a"):
+        if x and x[0] == "j":
+            ts = P.table(*x[1:])
+            if ts:
+                out, ex = [], []
+                for t in ts:
+                    o2, e2 = self.go(t, st.copy(), a, rec)
+                    out, ex = out + o2, ex + e2
+                return out, ex
+        if st.v["sp"] == ("s", 0) and st.v["x30"] == ("o", "x30") and not (x and x[0] in "aj"):
             return [], self.leave(a, st, rec, None, "?")
         self.unresolved = True
         if rec:
@@ -1249,8 +1458,8 @@ class Flow:
         s2 = st.copy()
         if not self.L.call(i, s2, rec, t, ext, True):
             return []
-        ex = self.out(a, st, rec, "x30", "tail call")
         s2.v["x30"], s2.o["x30"] = st.v["x30"], st.o["x30"]
+        ex = self.out(a, s2, rec, "x30", "tail call")
         return [("tail", a, s2)] if ex else []
 
     def out(self, a, st, rec, link, how):
@@ -1270,6 +1479,8 @@ class Flow:
                     if st.v[r] not in (("o", r), U) or st.v[r] == U and r not in CSSET:
                         how = "dead" if how == "dead" or any(x[0] in "KR" for x in st.o[r]) else "set"
                 s.out[r] = how
+                if any(x in (A, O, E_) for _k, _a, st in self.exits for x in st.o[r]):
+                    s.thru.add(r)
         elif self.unresolved:
             s.out = None
         rec = Rec(self, quiet=True)
@@ -1339,10 +1550,14 @@ class Rec:
             if x[0] == "K":
                 code = "flags" if r == "nzcv" else "dead-upper" if r.endswith("h") else "dead-reg"
                 some = "" if all(len(y) > 1 and y[0] == "K" for y in org) else " on some path"
-                why = "%s overwrites it" % cn if x[2] == "wrote" else "a call may destroy it"
+                why = "%s overwrites it" % cn if x[2] == "wrote" else "the contract of %s does not keep it" % cn if x[2] == "contract" else "a call may destroy it"
+                if t is not None and L.private(t) and (x[2] == "wrote" or r in CSSET and x[2] == "abi"):
+                    L.wish.setdefault(t, set()).add(r)
                 verb = "read" if not (len(org) > 1) else "read"
                 L.hit("error", code, i.addr, "%s %s after `bl %s` (%s)%s: %s%s" % (nm, verb, cn, ln, some, why, tail), key)
             elif x[0] == "W":
+                if t is not None and L.private(t):
+                    L.wish.setdefault(t, set()).add(r)
                 L.hit("info", "relies-on-leaf", i.addr, "%s was left by %s (%s), not an ABI result%s" % (nm, cn, ln, tail), key)
             else:
                 L.hit("info", "relies-on-leaf", i.addr, "%s survives `bl %s` (%s) only because that code spares it%s" % (nm, cn, ln, tail), key)
@@ -1364,13 +1579,15 @@ class Rec:
         if sp and sp[0] == "s" and sp[1]:
             L.hit("error", "sp-balance", a, "%s with sp = entry%+d" % (how, sp[1]), (fn, a))
         never = {}
+        may = L.allowed(fn)
+        self.check_contract(a, st, how, may)
         for r in CS:
             x = v[r]
-            if x in (("o", r), U):
+            if x in (("o", r), U) or r in may:
                 continue
             nm = r if r[0] == "x" else "d" + r[1:]
             at, saved = self.writer(r)
-            if x and x[0] == "o" and (x[1] in CSSET or x[1] == "x30"):
+            if x and x[0] == "o" and (x[1] in CSSET or x[1] == "x30" and v["x30"] == ("o", r)):
                 y = x[1] if x[1][0] == "x" else "d" + x[1][1:]
                 L.hit("error", "callee-saved", a, "%s holds the caller's %s at this %s: restore slots are swapped" % (nm, y, how), (fn, r))
             elif saved:
@@ -1395,6 +1612,22 @@ class Rec:
                 w = P.where(a)
                 L.hit("error", "lr", at, "this overwrites x30, never saved: %s at line %s jumps back here" % (how, w[1] or w[2]), (fn,))
 
+    def check_contract(self, a, st, how, may):
+        L, P, fn = self.L, self.P, self.f.entry
+        c = P.contract.get(fn)
+        if c and c.noreturn:
+            L.hit("error", "contract", a, "%s says noreturn, but this %s goes back to the caller" % (P.fname(fn), how), (fn, "noreturn"))
+        for r in sorted(may):
+            for x in sorted((x for x in st.o[r] if x[0] == "K"), key=str)[:1]:
+                L.hit("error", "contract", a, "%s hands back %s%s, but on a path to this %s the call at line %s destroyed it"
+                      % (P.fname(fn), r, "" if c and c.returns and r in c.returns else " (shared in this file)", how, P.where(x[1])[1]), (fn, r))
+        if c and c.clobbers is not None:
+            low = {q: r for r, q in UP.items()}
+            bad = sorted({low.get(r, r) for r in ALL if r not in ("x30", "nzcv") and st.v[r] not in (("o", r), U) and r not in c.clobbers and r not in may
+                          and not (r in low and low[r] in c.clobbers)}, key=lambda r: (r[0], int(r[1:])))
+            if bad:
+                L.hit("error", "contract", a, "%s changes %s, which its contract does not list" % (P.fname(fn), ", ".join(bad)), (fn, "clobbers"))
+
     def writer(self, r):
         """First instruction that changes r with something other than the caller's value, and whether r was ever saved."""
         at, saved = None, False
@@ -1418,27 +1651,54 @@ class Rec:
 
 
 # ------------------------------------------------------------------ driver
-def analyse(P):
+def analyse(P, delay=False):
+    from . import lint_checks
     L = Lint(P)
+    bind_names(P)
     L.find_entries()
     unref = {}
 
+    def order():
+        """Callees before callers, guessed from the text between two entries: then most summaries are final in the first round."""
+        ent, calls, out, seen = sorted(L.entries), {}, [], set()
+        for a, i in P.insns.items():
+            if i.kind in ("bl", "b", "bcond"):
+                k = bisect.bisect_right(ent, a)
+                t = L.callee(i)[0]
+                if k and t in L.entries:
+                    calls.setdefault(ent[k - 1], set()).add(t)
+        for e in ent:
+            stack = [(e, iter(sorted(calls.get(e, ()))))] if e not in seen else []
+            seen.add(e)
+            while stack:
+                t = next(stack[-1][1], None)
+                if t is None:
+                    out.append(stack.pop()[0])
+                elif t not in seen:
+                    seen.add(t)
+                    stack.append((t, iter(sorted(calls.get(t, ())))))
+        return out
+
     def solve_all():
-        todo = set(L.entries)
-        flows = {}
+        flows, uses, todo, line = {}, {}, set(L.entries), order()
         for _ in range(12):
-            for e in sorted(todo):
+            later = set()
+            for e in line:
+                if e not in todo:
+                    continue
+                todo.discard(e)
                 fl = flows[e] = Flow(L, e)
                 fl.solve()
-            new = {e: fl.summary() for e, fl in flows.items()}
-            ch = {e for e in new if e not in L.sum or L.sum[e].out != new[e].out or L.sum[e].need != new[e].need
-                  or L.sum[e].returns != new[e].returns}
-            L.sum.update(new)
-            if not ch:
+                uses[e] = {L.callee(P.insns[a])[0] for a in fl.full if P.insns[a].kind in ("bl", "b", "bcond")} | {x[1] + 4 for x in fl.exits}
+                if any(P.insns[a].kind == "blr" for a in fl.full):
+                    uses[e].add("any")
+                new, old = fl.summary(), L.sum.get(e)
+                L.sum[e] = new
+                if old is None or old.out != new.out or old.need != new.need or old.returns != new.returns or old.thru != new.thru:
+                    later |= {f for f, u in uses.items() if (e in u or "any" in u) and f not in todo}
+            if not later:
                 break
-            todo = {e for e, fl in flows.items() if any(
-                P.insns[a].kind in ("bl", "blr", "b", "bcond") and L.callee(P.insns[a])[0] in ch or P.insns[a].kind == "blr"
-                for a in fl.full) or any(x[1] + 4 in ch for x in fl.exits)}
+            todo = later
         return flows
     flows = solve_all()
     # code nobody reaches: named pieces become functions of their own so that they are still checked
@@ -1485,6 +1745,15 @@ def analyse(P):
             if not rec.resets and fl.can_return(at):
                 L.hit("warn" if at in back else "error", "sp-balance", at,
                       "paths meet here with different sp: entry%+d and entry%+d" % (x, y), (e, "join"))
+    for e, c in P.contract.items():
+        s = L.sum.get(e)
+        for r in sorted(c.returns or ()) if s and s.out else ():
+            if s.out[r] == "kept" and ORIG0[r] == fs([E_]) and r not in s.need:
+                L.hit("error", "contract", e, "%s says that it returns %s, and never writes it" % (P.fname(e), r), (e, r))
+    lint_checks.atoms(L, flows)
+    lint_checks.dropped(L, flows)
+    if delay:
+        lint_checks.delayed(L, flows)
     if P.os != "linux":
         for a, i in P.insns.items():
             if i.x18 and (a in P.rows or not P.have_rows or (a >> 28) in P.norows_ok):
@@ -1645,10 +1914,19 @@ def main(argv):
     p = argparse.ArgumentParser(prog="mc lint", description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 epilog="Give all files of one program together: calls between them are then checked too.\n"
                                        "Silence a line:  // lint: ok CODE[, CODE]   on it, or in a comment line right above.\n"
+                                       "Contracts, checked at every return and at every call:\n"
+                                       "  // lint: global x19-x28          private routines of this file share these registers\n"
+                                       "  // lint: returns x0, x2, flags   above a label: the full list of its results\n"
+                                       "  // lint: clobbers x0-x17         above a label: it changes nothing else\n"
+                                       "  // lint: takes x9                above a label: the caller sets it (for a caller that lint cannot see)\n"
+                                       "  // lint: noreturn                above a label; `lint: noreturn _die` for a routine in a file not given here\n"
+                                       "  NAME: before the verb names the routine. A ; separates contracts on one line.\n"
                                        "Exit: 0 no errors, 1 errors, 2 usage.\ncodes:\n" +
                                        "\n".join("  %-15s %s" % x for x in CODES.items()))
     p.add_argument("src", nargs="+", help=".s .S, or a words listing (%s)" % " ".join(LISTING))
     p.add_argument("--all", action="store_true", help="also print info findings (relies-on-leaf, neg-index, indirect)")
+    p.add_argument("--contracts", action="store_true", help="print the `lint:` contract lines that the code needs today, for you to confirm")
+    p.add_argument("--delay-load", dest="delay", action="store_true", help="the program is linked with -delay_framework: find GOT loads that would lose x30")
     p.add_argument("--json", action="store_true")
     p.add_argument("--save", metavar="FILE", help="write today's findings to FILE, exit 0")
     p.add_argument("--baseline", metavar="FILE", help="print only findings that FILE (from --save) does not hold; lines may have moved")
@@ -1676,11 +1954,20 @@ def main(argv):
     for k, s in enumerate(a.src):
         if s.endswith(LISTING):
             add_listing(P, s, k, a.arch)
+            read_contracts(P, k + 1, s, texts[k])
         else:
             add_source(P, s, k, [y for d in a.inc for y in ("-I", os.path.abspath(d))] + ["-Wa,-defsym," + d for d in a.sym])
+            read_contracts(P, k + 1, s, texts[k], [os.path.abspath(d) for d in a.inc])
     if not P.insns:
         die("no instructions in " + " ".join(a.src))
-    L, flows = analyse(P)
+    L, flows = analyse(P, a.delay)
+    if a.contracts:
+        from .lint_checks import proposals
+        out = proposals(L)
+        print("\n".join(out) or "nothing to declare: no local routine hands a register to its callers outside the ABI")
+        if out:
+            print("Each line allows what the code does today. Confirm that you meant it, a wrong line hides a bug. Lint then checks that every return keeps the promise")
+        return 0
     for code, at, msg in speed(P):
         L.hit("info" if code == "fwd-split" else "warn", code, at, msg)
     out, cache, quiet = [], {}, 0
@@ -1696,6 +1983,7 @@ def main(argv):
         fn = max((e for e in flows if at in flows[e].full), default=None)
         out.append(dict(file=f, line=ln, at=name, code=code, severity=sev, message=msg, function=P.fname(fn) if fn else None, order=at))
     out.sort(key=lambda x: x.pop("order"))
+    out = [dict(file=f, line=ln, at=None, code="contract", severity="error", message=m, function=None) for f, ln, m in dict.fromkeys(P.notes)] + out
     if a.save:
         with open(a.save, "w", encoding="utf-8") as f:
             f.write("".join(stable(x) + "\n" for x in out))
@@ -1722,13 +2010,26 @@ def main(argv):
         print(json.dumps(dict(findings=out, errors=n["error"], warnings=n["warn"], infos=n["info"], suppressed=quiet,
                               functions=len(flows), os=os_), indent=1))
     else:
-        for x in out:
+        more, shown = {}, []
+        for x in out:                               # one line per place and register: a loop with 12 calls in it is one slip, not 12
+            k = (x["file"], x["line"], x["message"].split(" ")[0]) if x["code"] == "dead-reg" else id(x)
+            m = re.search(r"\(line (\d+)\)", x["message"])
+            if k in more and m:
+                more[k].append(m.group(1))
+            else:
+                more[k] = []
+                shown.append((k, x))
+        for k, x in shown:
+            if more[k]:
+                x = dict(x, message=x["message"] + "; the same after the calls at %s%s" % (", ".join(more[k][:6]), ", ..." if len(more[k]) > 6 else ""))
             if x["severity"] != "info" or a.all:
                 print("%s:%s %s %s%s" % (x["file"], x["line"] or x["at"], x["code"], "" if x["severity"] == "error" else x["severity"] + ": ", x["message"]))
         bad = {x["function"] for x in out if x["code"] in ("callee-saved", "lr") and x["severity"] == "error"}
         for e in sorted(flows):
             if P.fname(e) in bad:
                 print("\n".join(frame(P, flows[e], P.fname(e))))
+        if sum(x["code"] == "dead-reg" and "overwrites it" in x["message"] for x in out) > 3:
+            print("Do these routines share registers on purpose? Say so in the source and lint checks it: `mc lint --contracts FILES` prints the lines")
         print("%d functions, %d errors, %d warnings, %d info%s%s" % (len(flows), n["error"], n["warn"], n["info"],
               "" if a.all or not n["info"] else " (--all shows them)", (", %d suppressed" % quiet if quiet else "") + (", %d known" % known if a.baseline else "")))
     return 1 if n["error"] else 0

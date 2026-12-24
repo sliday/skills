@@ -1,6 +1,6 @@
 ---
 name: machine-code
-version: 1.0.0
+version: 1.1.0
 description: 'Use when the user asks for machine code, assembly, asm, ARM64/AArch64, Apple Silicon or M-series tuning, NEON, SME, AVX, SIMD kernels, "write it in hex", "no compiler", "bare metal speed", "max out my Mac/CPU/machine", the smallest possible binary, hand-optimised hot loops, beating the compiler, or instruction-level latency and throughput on this machine, even if they do not say "skill". Author raw instruction words or 1:1 assembly, check every word, emit Mach-O/ELF/PE directly, and fuzz and race the result against clang -O3. Skip for ordinary C/Rust/Swift work where compiler output is fine, and for reverse engineering existing binaries.'
 author: Sliday
 license: MIT
@@ -28,11 +28,11 @@ You are the author of the instructions. Do not write C in your head and translat
 | | `mc rival f.c` | Which loop does clang make, what is its floor per byte, so is there room to win? |
 | | `mc super "EXPR"`, `--neon --mask "c<32\|\|c=='\"'"` | What is the shortest sequence for this, on the range only I know? Searches all short ones, then runs the words on every input (about 1 s) |
 | | `mc insn "<asm>"` | What latency and throughput does this chip measure? (`--each "a" "b"`: one line per choice; `--pair "a" "b"`: do they share a unit?) |
-| write | `mc new kernel NAME "SIG"` (`--words`: hex listing, also for `cli`; `--sme`: streaming mode), `mc new cli\|window\|jit\|threads NAME` | Where do I start? Stub, oracle and race script, or a tool, a 120 Hz window, a run-time code writer or an all-P-cores job that already runs |
+| write | `mc new kernel NAME "SIG"` (`--words`: hex listing, also for `cli`; `--sme`: streaming mode), `mc new cli\|window\|doc\|jit\|threads NAME` | Where do I start? Stub, oracle and race script, or a tool, a 120 Hz window, a text editor in an app bundle with safe save, a run-time code writer or an all-P-cores job that already runs |
 | | `mc imm 860.0` | What are the shortest words that load this constant? |
 | | `mc enc`, `mc dis -f` | What are the bytes of this, what does each bit field say? (`enc --ren x0=x9 f.words` renames registers) |
 | check | `mc words f.words -o f.bin` | Is each hex word the instruction I meant? |
-| | `mc lint f.s` | Does it read a register nobody set, lose flags, break the ABI (then it prints the save and restore lines, or free registers), or wait for a value it does not need? (Whole program: all files in one call with `-I DIR`, `--save base.txt` once, then `--baseline base.txt` after each edit shows only what is new) |
+| | `mc lint f.s` | Does it read a register nobody set, lose flags, break the ABI (then it prints the save and restore lines, or free registers), rely on code the linker may delete, drop the count of a `write`, or wait for a value it does not need? (Registers shared or returned on purpose: declare them, `// lint: global x19-x28`, `// lint: returns x0, x2`; `--contracts` proposes the lines. `--delay-load`: for `-delay_framework`. Whole program: all files in one call with `-I DIR`, `--save base.txt` once, then `--baseline base.txt` after each edit shows only what is new) |
 | | `mc call f.words u8:1,2,3 3` | What does it return? Runs the raw words, 0.06 s |
 | | `mc step f.s --set x0=@b --buf b=u8:1,2,3` | What did each instruction change? |
 | prove | `mc race` | Is it correct, ABI-clean and faster than `clang -O3 -mcpu=native`, and how far from its floor? (A random mix of sizes 0 to 63 is timed by default, branch misses included, and a `tiny` line names each loss at 1 to 8 items. `--dist 0-63:90,4096:10` or `@FILE`: your mix; `--steps`: which size costs a jump; `--md`: table for a README) |
@@ -42,6 +42,8 @@ You are the author of the instructions. Do not write C in your head and translat
 | | `mc audit BIN` | What did I ship: size, imports, ISA level, x18, W+X, signature? (`--diff OLD`: what changed) |
 
 **Shortest path for a hot loop:** `mc new kernel`, write the C oracle, `mc rival` it, answer the four `?` lines in the stub, write the body, `./race.sh --no-time` until it passes, then `./race.sh`. On a wrong result the race prints the `mc step` line that replays the failing case: run that before you reread your code. `references/worked-log.md` shows the whole trip once, from 0.5x to 15x.
+
+**Shortest path for a whole program:** read `references/programs.md`. Register contracts at the top of the file, lint baseline on day one, a test driver against the original before the code, `mc new cli` or `mc new doc` as the start, hostile text through load and save. When it works, sample it and send the hottest routine down the path above: do not skip `mc rival`, `floor` and `race` because the program is large.
 
 ## 1. Know the machine
 
@@ -100,11 +102,16 @@ Mistakes that assembled cleanly and were still wrong. Look for these in your own
 - A base register used as its own scratch: `adrp x9` ... `add x9, x9, x9` (`mc lint`: `lost-base`). The same for a macro that loads a constant into the register that counts your loop.
 - A path that starts above the fuzzed sizes: `mc race` never saw the tail of a loop for 3072 bytes and up, and it was wrong. Give such a path odd lengths of its own: `--n 3073,3085,4099`.
 - A tail that stores 16 bytes past the end of a row: right in each picture until the row is the last one of the buffer.
+- `ccmp` compares with 0 to 31 only, and its flag value is 0 to 15. For a larger constant put it in a register.
+- A count that nobody compared: `write`, `CFStringGetBytes` and others stop early and say so only in x0 (`mc lint`: `dropped-result`). This one destroys user files.
+- `.subsections_via_symbols` with `-dead_strip`: a short branch, `adr` or fall-through past a named label loses its target (`mc lint`: `split-atom`). Leave both out of a program.
 - `_objc_msgSend$selector` stubs abort unless the image has an `__objc_imageinfo` section.
 
 ## 5. Read what the job needs
 
-- Any macOS program, window, Metal, objc from asm, signing, JIT: `references/macos-arm64.md`
+- An app or a tool with many routines: `references/programs.md`
+- A proof, for all inputs, that a routine stays in its memory and ends (NoCompiler, Lean): `references/prove-no-fault.md`
+- Any macOS program, window, Metal, objc from asm, signing, JIT, linker flags: `references/macos-arm64.md`
 - Linux syscalls, static ELF, feature detection, perf: `references/linux.md`. Smallest binaries: `examples/tiny-elf/` (253 and 191 bytes). x86-64 Linux from a Mac: `scripts/x86-vm.sh` runs it on a real x86-64 kernel
 - Windows ABI, PE, imports: `references/windows-x64.md` (written from documentation, not run)
 - Making it fast on M-series: `references/apple-silicon-tuning.md` (measured on one M4 Max; re-measure with `mc insn` on any other chip)

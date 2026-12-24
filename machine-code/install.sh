@@ -15,7 +15,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         ds[:] = sorted(x for x in ds if x != "__pycache__")
         for f in sorted(fs):
             p = os.path.join(d, f)
-            if f != ".DS_Store" and not f.endswith((".o", ".skill")):
+            if f not in (".DS_Store", "codedb.snapshot") and not f.endswith((".o", ".skill")):
                 z.write(p, os.path.join("machine-code", os.path.relpath(p, src)))      # keeps the executable bits
                 n += 1
 print("%s: %d files, %d KB. Unzip it into ~/.claude/skills" % (out, n, os.path.getsize(out) >> 10))
@@ -42,7 +42,7 @@ if os.path.lexists(dest):
     else:
         shutil.move(dest, old)
 os.makedirs(os.path.dirname(dest), exist_ok=True)
-shutil.copytree(src, dest, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "*.o"))
+shutil.copytree(src, dest, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "*.o", "codedb.snapshot"))
 P
 echo "installed: $dest"
 "$dest/scripts/mc" probe | grep -E "^(cpu|os|compiler|no tool)" || true

@@ -360,23 +360,52 @@ def exits(ins, i, arch):
     return ins[i][2].split()[0] == sc and any(re.match(setter, x[2]) for x in ins[max(0, i - 5):i])
 
 
+def text_words(secs):
+    """Addresses of 4-byte words inside printable stretches of 8 bytes and more that hold a word of 4 letters: text, not code."""
+    out = {}
+    for _sg, _n, v, _z, b in secs:
+        for m in re.finditer(rb"[\t\n\x20-\x7e]{8,}", b or b""):
+            if re.search(rb"[A-Za-z]{4}", m.group()):
+                t = m.group().decode()
+                for a in range(v + m.start() + 3 & ~3, v + m.end() - 3, 4):
+                    out[a] = t
+    return out
+
+
 def split_code(secs, arch, opts, roots):
+    """-> (code instructions, data bytes). split_text also tells which words are text."""
+    return split_text(secs, arch, opts, roots)[:2]
+
+
+def split_text(secs, arch, opts, roots, entry=None, text=()):
     """Separate code from data embedded in executable sections.
     Code = reached from entry/symbols/branches, plus unreached runs that decode
     cleanly and end in a terminator (switch cases, callbacks, stubs).
-    -> (code instructions, data bytes)"""
+    arm64: a word in a string is code only when the flow from the entry gets there, and a named run that ends in undecodable bytes is data.
+    -> (code instructions, data bytes, words that would decode but are text)"""
     secs = [x for x in secs if x[4]]
     for _ in range(4):
         ins = dis(secs, arch, opts)
         at = {x[0]: i for i, x in enumerate(ins)}
-        seen, missing = set(), set()
-        work = [x for x in roots] or [x[2] for x in secs]
+        seen, missing, sure = set(), set(), arch != "arm64"
+        work = [x for x in roots if x != entry] if roots else [x[2] for x in secs]
+        if entry is not None:
+            work.append(entry)                  # popped first: all that the entry reaches is code
+        rest = len(work) - 1 if entry is not None else -1
         while work:
+            if len(work) <= rest and not sure:
+                sure, rest = None, -1           # from here on: names from the symbol table, which may name data
             a = work.pop()
             if a not in at:
                 missing.add(a)
                 continue
             i = at[a]
+            if arch == "arm64" and (entry is None or sure is None):
+                j = i
+                while j < len(ins) and j not in seen and ins[j][2] != "<unknown>" and not STOP[arch].match(mnem(ins[j][2])):
+                    j += 1
+                if a in text or j < len(ins) and ins[j][2] == "<unknown>":
+                    continue
             while i < len(ins) and i not in seen:
                 t = ins[i][2]
                 if t == "<unknown>":
@@ -402,7 +431,7 @@ def split_code(secs, arch, opts, roots):
         secs = new
     run = []
     for i in range(len(ins) + 1):
-        bad = i == len(ins) or i in seen or re.match(r"<unknown>|udf\b", ins[i][2])
+        bad = i == len(ins) or i in seen or ins[i][0] in text or re.match(r"<unknown>|udf\b", ins[i][2])
         if not bad:
             run.append(i)
             continue
@@ -413,7 +442,8 @@ def split_code(secs, arch, opts, roots):
             seen.update(run)
         run = []
     size = lambda x: len(x[1].replace(" ", "")) // 2
-    return [ins[i] for i in sorted(seen)], sum(size(x) for x in ins) - sum(size(ins[i]) for i in seen)
+    return [ins[i] for i in sorted(seen)], sum(size(x) for x in ins) - sum(size(ins[i]) for i in seen), \
+        [x for i, x in enumerate(ins) if i not in seen and x[0] in text and x[2] != "<unknown>"]
 
 
 def host_flags():
@@ -440,10 +470,13 @@ def isa_a64(ins, baseline, problems, is_host):
     tool = find_tool("llvm-objdump")
     if not tool:
         return None
-    rep = {}
+    rep, every = {}, {}
     for a, raw, t in ins:
         if t != "<unknown>":
-            rep.setdefault(re.sub(r"#?-?0x[0-9a-f]+|\d+", "N", t), (a, raw, t))
+            k = re.sub(r"#?-?0x[0-9a-f]+|\d+", "N", t)
+            rep.setdefault(k, (a, raw, t))
+            every.setdefault(k, []).append(a)
+    every = list(every.values())
     rep = list(rep.values())
     if not rep:
         return {}
@@ -467,7 +500,8 @@ def isa_a64(ins, baseline, problems, is_host):
     res = {}
     names = {f: n for f, n, _l in A64_FEATS}
     for f, idx in used.items():
-        res[names[f]] = rep[idx[0]][2].split()[0] + " at 0x%x" % rep[idx[0]][0]
+        spots = sorted((a, rep[i][2].split()[0]) for i in idx for a in every[i])
+        res[names[f]] = ", ".join("%s at 0x%x" % (m, a) for a, m in spots[:6]) + (" and %d more" % (len(spots) - 6) if len(spots) > 6 else "")
     if left:
         i = min(left)
         res["(other)"] = rep[i][2].split()[0] + " at 0x%x" % rep[i][0]
@@ -547,12 +581,13 @@ def main(argv):
     for n, _v, _s, _f, p_ in r["segments"]:
         if "w" in p_ and "x" in p_ and not r["type"].startswith("object") and not r.get("tiny"):        # an object file has one unnamed rwx segment: the linker splits it
             pr.append("segment %s is writable and executable" % n)
-    ins, isa, data = [], {}, 0
+    ins, isa, data, prose, text = [], {}, 0, [], {}
     h = host()
     if r["arch"] in ("arm64", "x86_64"):
         opts = oracle.objdump_opts(r["arch"]) if find_tool("llvm-objdump") or r["arch"] == "x86_64" else []
         roots = r["roots"] + ([r["entry"]] if r["entry"] is not None else [])
-        ins, data = split_code(r["sections"], r["arch"], opts, roots)
+        text = text_words(r["sections"]) if r["arch"] == "arm64" else {}
+        ins, data, prose = split_text(r["sections"], r["arch"], opts, roots, r["entry"], text)
         is_host = h["arch"] == r["arch"]
         isa = (isa_a64 if r["arch"] == "arm64" else isa_x86)(ins, a.baseline, pr, is_host)
     good = ins
@@ -577,7 +612,7 @@ def main(argv):
             "segments": [dict(zip(("name", "addr", "vmsize", "filesize", "prot"), s)) for s in r["segments"]],
             "sections": [{"name": (s + "," if s else "") + n, "addr": v, "size": z} for s, n, v, z, _ in r["sections"]],
             "libs": r["libs"], "imports": [{"lib": l, "symbol": s} for l, s in r["imports"]],
-            "code_bytes": code, "instructions": len(good), "data_in_code": data, "histogram": dict(hist.most_common(a.top)),
+            "code_bytes": code, "instructions": len(good), "data_in_code": data, "text_in_code": [x[0] for x in prose], "histogram": dict(hist.most_common(a.top)),
             "isa": isa, "x18_uses": len(x18), "signature": r["signature"], "problems": pr}))
         return 1 if pr else 0
     print("%s: %s %s %s, %d bytes%s%s" % (a.bin, r["format"], r["arch"], r["type"], size,
@@ -593,6 +628,9 @@ def main(argv):
         s = [x for _, x in r["imports"]]
         print("imports (%d): %s%s" % (len(s), " ".join(s[:40]), " ..." if len(s) > 40 else ""))
     print("code: %d bytes, %d instructions%s" % (code - data, len(good), ", plus %d bytes of data or padding in code sections" % data if data else ""))
+    if prose:
+        print("text in a code section: %d words from 0x%x (%s), not counted as instructions. Move it to __TEXT,__cstring: other tools will read it as code"
+              % (len(prose), prose[0][0], json.dumps(text[prose[0][0]][:32])))
     with open(a.bin, "rb") as f:
         raw = f.read()
     gaps = [(m.end() - m.start(), m.start()) for m in re.finditer(rb"\0{256,}", raw)]
