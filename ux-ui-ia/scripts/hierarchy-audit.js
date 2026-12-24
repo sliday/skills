@@ -21,7 +21,7 @@
     const out = [];
     for (let e = el; e; e = e.parentElement) {
       const s = getComputedStyle(e);
-      if (s.backgroundImage.includes('url(')) return null;
+      if (painted(s) && s.backgroundImage.includes('url(')) return null;
       const stop = painted(s) && s.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)/); // a gradient counts as its first color
       if (stop) out.unshift(stop[0]);
       out.unshift(s.backgroundColor);
@@ -48,7 +48,7 @@
     const s = getComputedStyle(b);
     if (painted(s) && (!under || s.backgroundImage.includes('url('))) return true;
     if (!under) return opaque(s.backgroundColor);
-    const fill = paint([...under, ...layers(b)]), c = ratio(fill, paint(under));
+    const fill = paint(layers(b)), c = ratio(fill, paint(under));
     if (c < 2.95 && c >= 1.3 && chroma(fill) >= 96) weak.push(`"${short(b.innerText || b.value || '')}" ${c.toFixed(1)}:1`);
     return c >= 3 || (c >= 1.3 && chroma(fill) >= 96);
   });
@@ -74,8 +74,8 @@
   const flags = [], flag = (id, detail) => flags.push({ id, detail });
   if (solids.length > 1) flag('competing-primaries', `${solids.length} solid buttons in view: ${solids.map(b => short(b.innerText || b.value || '')).join(' | ')}. Keep one; make the others outline or text.`);
   if (!all.length) flag('nothing-measured', 'No text in view, so this is not a pass. Wait for the page to load, or run inside the frame that holds the content.');
-  const fields = [...scope.querySelectorAll('input:not([type="hidden"]), select, textarea')].filter(seen).length;
-  const big = all.reduce((m, t) => (t.size > (m?.size ?? 0) ? t : m), null);
+  const fields = [...scope.querySelectorAll('input, select, textarea')].filter(f => !/^(hidden|submit|button|reset|image)$/.test(f.type) && seen(f)).length;
+  const big = all.filter(t => !/^\D{0,4}\d/.test(t.text)).reduce((m, t) => (t.size > (m?.size ?? 0) ? t : m), null); // a big number is a value, not a title; markup can't tell, many titles are plain divs
   if (fields >= 3 && big?.size >= 48 && innerWidth >= 768) flag('title-over-task', `"${short(big.text)}" is ${big.size}px above ${fields} fields. On a working screen the first step leads: keep the title under about 40px.`);
   if (weak.length) flag('weak-primary', `Solid button close to its background: ${weak.join(', ')}. Aim for 3:1.`);
   if (body.length >= 8 && tones.length < 2) flag('no-quiet-text', 'All neutral text has about the same contrast. Give support text and metadata a lighter tone (4.5:1 or more).');
