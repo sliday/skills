@@ -75,9 +75,10 @@
   if (solids.length > 1) flag('competing-primaries', `${solids.length} solid buttons in view: ${solids.map(b => short(b.innerText || b.value || '')).join(' | ')}. Keep one; make the others outline or text.`);
   if (!all.length) flag('nothing-measured', 'No text in view, so this is not a pass. Wait for the page to load, or run inside the frame that holds the content.');
   const fields = [...scope.querySelectorAll('input, select, textarea')].filter(f => !/^(hidden|submit|button|reset|image)$/.test(f.type) && seen(f)).length;
-  const isValue = (t) => { // "$4,200", "12 days", "USD 300"; not "Top 10 films" or "100 days of code"
-    const digits = (t.match(/\p{N}/gu) || []).length, letters = (t.match(/\p{L}/gu) || []).length;
-    return digits > 0 && (digits >= letters || (/^\P{L}*\p{N}/u.test(t) && letters <= 5));
+  const codes = new Set(Intl.supportedValuesOf?.('currency') ?? ['USD', 'EUR', 'GBP']);
+  const isValue = (t) => { // starts with a number, a sign or a currency: "$4,200", "EUR 49", "12 days"; not "June 2024" or "100 days of code"
+    const rest = codes.has(t.slice(0, 3)) ? t.slice(3) : t;
+    return /^\P{L}*\p{N}/u.test(rest) && (rest.match(/\p{L}/gu) || []).length <= 5;
   };
   const big = all.filter(t => !isValue(t.text)).reduce((m, t) => (t.size > (m?.size ?? 0) ? t : m), null); // a big number is a value, not a title; markup can't tell, many titles are plain divs
   if (fields >= 3 && big?.size >= 48 && innerWidth >= 768) flag('title-over-task', `"${short(big.text)}" is ${big.size}px above ${fields} fields. On a working screen the first step leads: keep the title under about 40px.`);
