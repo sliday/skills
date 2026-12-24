@@ -41,7 +41,8 @@ def _bare_windows_end(text, match):
     end = match.end()
     quote = text[match.start() - 1:match.start()]
     if quote in ('"', "'", '`'):
-        rest = re.match(r'[^\r\n/\\:*?"<>|' + quote + r']{0,60}(?=' + quote + ')', text[end:])
+        # A quote before a letter is an apostrophe in the name, not the closing quote.
+        rest = re.match(r'(?:[^\r\n/\\:*?"<>|' + quote + ']|' + quote + r'(?=\w)){0,60}(?=' + quote + r'(?!\w))', text[end:])
         if rest:
             return end + rest.end()
     first = re.match(r"(?:['\u2019]\w+)+", text[end:])
@@ -57,9 +58,9 @@ def _bare_windows_end(text, match):
         pending = word.end()
         if not word.group(1)[0].islower():
             end = pending
+        elif re.match(r'[ \t.,;:!?)\]]*(?:[\r\n]|$)', text[pending:]):
+            end = pending
         elif word.group(1) not in _NAME_PARTICLES:
-            if word.start() == end and re.match(r'[ \t.,;:!?)\]]*(?:[\r\n]|$)', text[pending:]):
-                end = pending
             break
     return end
 

@@ -105,6 +105,17 @@ class TextTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(m.redact(text, m.detect_spans(text, engine='patterns'))[0], expected)
 
+    def test_bare_windows_user_name_forms_in_each_context(self):
+        names = ["O'Brien", "D'Angelo Smith", "Pat O'Brien", 'Pat O\u2019Brien', 'alice smith', 'alice van dyke',
+                 'Alice van der Berg', 'Alice J. Smith', 'Mary-Jane Watson', '\u738b \u5c0f\u660e', 'Jos\u00e9 \u00c1lvarez']
+        contexts = ['{}', '{}\nnext', 'Home: {}.', '"{}"', "'{}'", '`{}`', "open('{}') now", '{{"home": "{}"}}', "'{}', 'b'"]
+        for name in names:
+            for context in contexts:
+                with self.subTest(name=name, context=context):
+                    text = context.format('C:\\Users\\' + name)
+                    self.assertEqual(m.redact(text, m.detect_spans(text, engine='patterns'))[0],
+                                     context.format('C:\\Users\\[REDACTED]'))
+
     def test_name_in_the_tail_survives_a_model_label_on_the_whole_path(self):
         def model(text, *args, **kwargs):
             if 'Users' in text:
