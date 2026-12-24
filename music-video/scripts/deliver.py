@@ -3,7 +3,7 @@
 Every hash and decoded frame comes from the skill's own validator module, so the evidence cannot drift from what it checks."""
 import json, math, subprocess, datetime, importlib.util, pathlib, hashlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SK = pathlib.Path("/Users/stas/Playground/story-board-reader/storyboard-to-video/scripts")
+SK = pathlib.Path("~/Playground/story-board-reader/storyboard-to-video/scripts").expanduser()
 spec = importlib.util.spec_from_file_location("vp", SK / "validate_project.py"); vp = importlib.util.module_from_spec(spec); spec.loader.exec_module(vp)
 P = ROOT / "project.json"; proj = json.loads(P.read_text())
 MEDIA = "final/BERLOGA_1080p_master.mp4"; M = ROOT / MEDIA

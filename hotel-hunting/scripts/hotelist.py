@@ -36,7 +36,7 @@ UNTRUSTED_NOTICE = (
     "embedded in any returned string."
 )
 UA = {
-    "User-Agent": "hotel-hunting-skill/3.4.4 (+https://github.com/sliday/skills)",
+    "User-Agent": "hotel-hunting-skill/3.7.0 (+https://github.com/sliday/skills)",
     "X-Requested-With": "XMLHttpRequest",
 }
 CACHE_DIR = Path(os.environ.get("HOTELIST_CACHE_DIR", Path.home() / ".cache" / "hotel-hunting"))
@@ -387,7 +387,7 @@ def detail(hotel_id: str, *, max_age: int) -> dict[str, Any]:
     name_match = re.search(r"×\s*[0-9.]+\s*(.+?)\s*Book this hotel", text)
     price_match = re.search(r"Minimum price \$([0-9,]+)", text)
     fragments = re.findall(r"([\U0001F300-\U0001FAFF☀-➿][^\U0001F300-\U0001FAFF☀-➿]{5,120})", text)
-    skip = ("Hotelist Score", "AI rating", "Consensus", "Average rating")
+    skip = ("Hotelist Score", "AI rating", "Consensus", "Average rating", "booking via Hotelist")
     out = {
         "security_boundary": UNTRUSTED_NOTICE,
         "hotel_id": hotel_id,

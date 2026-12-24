@@ -6,7 +6,7 @@
   gate.py stage render_ready|batch_ready|delivery"""
 import sys, json, hashlib, datetime, importlib.util, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-V = pathlib.Path("/Users/stas/Playground/story-board-reader/storyboard-to-video/scripts/validate_project.py")
+V = pathlib.Path("~/Playground/story-board-reader/storyboard-to-video/scripts/validate_project.py").expanduser()
 spec = importlib.util.spec_from_file_location("vp", V); vp = importlib.util.module_from_spec(spec); spec.loader.exec_module(vp)
 P = ROOT / "project.json"; proj = json.loads(P.read_text())
 now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -17,7 +17,7 @@ note = None
 if "--note" in args: i = args.index("--note"); note = args[i + 1]; args = args[:i] + args[i + 2:]
 if cmd == "approve":
     for kind in args:
-        rec = {"kind": kind, "verdict": "approved", "approved_by": REVIEWER, "approved_at": now(),
+        rec = {"kind": kind, "verdict": "approved", "approved_by": REVIEWER, "approver_type": "model", "approved_at": now(),
                "artifact_sha256": vp.approval_scope_sha256(proj, kind, P), "note": note or ""}
         proj["approvals"] = [a for a in proj["approvals"] if a.get("kind") != kind] + [rec]
         print("approved", kind, rec["artifact_sha256"][:12])

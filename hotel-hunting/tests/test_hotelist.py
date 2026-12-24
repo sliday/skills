@@ -45,6 +45,16 @@ class HotelistTests(unittest.TestCase):
         self.assertIn("source_agreement", result["missing_fields"])
         self.assertIn("normalized_sources", result["missing_fields"])
 
+    def test_detail_drops_booking_referral_boilerplate_from_claims(self):
+        raw = """
+        Hotelist Score 9.1 🏊 Rooftop pool with a view
+        🌐 Hotel website → By booking via Hotelist, you help me pay the server bills
+        """
+        with patch.object(hotelist, "_request", return_value=raw):
+            claims = hotelist.detail("TESTID02", max_age=-1)["hotelist_derived_claims"]
+        self.assertTrue(any("Rooftop pool" in c for c in claims))
+        self.assertFalse(any("booking via Hotelist" in c for c in claims))
+
     def test_detail_uses_row_parser_and_preserves_source_metadata(self):
         raw = """
         <div>× 9.1 Example Hotel Book this hotel</div>

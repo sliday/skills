@@ -5,7 +5,7 @@ import re
 import shlex
 from .common import die, host
 
-HELP = "start a kernel (stub, C oracle, race script), or a cli, window, jit or threads program that already runs"
+HELP = "start a kernel (stub, C oracle, race script), or a cli, window, doc, jit or threads program that already runs"
 ASSETS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "assets")
 
 
@@ -81,6 +81,51 @@ def window(name, d):
     print("%s/: %s.s, build.sh. Then ./%s | ./%s --shot out.bmp 800 600 60 | ./%s --live" % (d, name, name, name, name))
 
 
+PLIST = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>TITLE</string>
+  <key>CFBundleExecutable</key><string>TITLE</string>
+  <key>CFBundleIdentifier</key><string>local.TITLE_ID</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>CFBundleDocumentTypes</key><array><dict>
+    <key>CFBundleTypeName</key><string>Text</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key><array><string>public.plain-text</string></array>
+  </dict></array>
+</dict></plist>
+"""
+
+
+def doc(name, d):
+    if (host()["os"], host()["arch"]) != ("darwin", "arm64"):
+        die("the doc template is macOS arm64 only")
+    for src, dst in (("doc.s", name + ".s"), ("doc-test.sh", "test.sh")):
+        with open(os.path.join(ASSETS, "templates", src), encoding="utf-8") as f:
+            put(os.path.join(d, dst), f.read().replace("TITLE", name))
+    put(os.path.join(d, "Info.plist"), PLIST.replace("TITLE_ID", name.replace("_", "-")).replace("TITLE", name))
+    put(os.path.join(d, "build.sh"), """#!/bin/sh
+# assembles, links, makes the bundle, signs. Nothing is compiled
+set -e
+cd "$(dirname "$0")"
+B=TITLE.app/Contents
+mkdir -p $B/MacOS
+cp Info.plist $B/
+clang -arch arm64 -mmacosx-version-min=14.0 TITLE.s -o TITLE.new -lobjc -framework AppKit -framework Foundation -framework CoreFoundation
+mv -f TITLE.new $B/MacOS/TITLE    # a new file each time: macOS keeps the old signature of one that is written over
+codesign -s - -f TITLE.app
+""".replace("TITLE", name))
+    for x in ("build.sh", "test.sh"):
+        os.chmod(os.path.join(d, x), 0o755)
+    print("%s/: %s.s, Info.plist, build.sh, test.sh. Then ./build.sh ; ./test.sh ; open %s.app" % (d, name, name))
+
+
 def build_sh(name, d, libs=""):
     """A build script that runs on a Mac without this skill: clang assembles and links, ld signs."""
     put(os.path.join(d, "build.sh"), "#!/bin/sh\n# assembles and links, nothing is compiled. A fresh file each time: macOS keeps the old signature of an overwritten one\n"
@@ -120,7 +165,7 @@ def put(path, text):
 
 def main(argv):
     p = argparse.ArgumentParser(prog="mc new", description=HELP)
-    p.add_argument("kind", choices=("kernel", "cli", "window", "jit", "threads"))
+    p.add_argument("kind", choices=("kernel", "cli", "window", "doc", "jit", "threads"))
     p.add_argument("name", help="C identifier: function or program name")
     p.add_argument("sig", nargs="?", help='kernel only, the `mc race` signature: "u64 (in u8 s[n], size n)"')
     p.add_argument("--words", action="store_true", help="kernel, cli: start a hex listing in place of assembly")
@@ -139,7 +184,7 @@ def main(argv):
     made = not os.path.isdir(d)
     os.makedirs(d, exist_ok=True)
     try:
-        kernel(a.name, a.sig, d, a.words, a.sme) if a.kind == "kernel" else window(a.name, d) if a.kind == "window" else cli_words(a.name, d) if a.words else cli(a.name, d, a.kind)
+        kernel(a.name, a.sig, d, a.words, a.sme) if a.kind == "kernel" else window(a.name, d) if a.kind == "window" else doc(a.name, d) if a.kind == "doc" else cli_words(a.name, d) if a.words else cli(a.name, d, a.kind)
     except SystemExit:
         if made and not os.listdir(d):
             os.rmdir(d)

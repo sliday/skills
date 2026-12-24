@@ -204,7 +204,34 @@ You cannot pin a thread to a core. `pthread_set_qos_class_self_np(class, 0)` ste
 - SVE outside streaming mode raises SIGILL (`ptrue`, `whilelt`, `cntb`, `addvl` tested). `rdsvl` works there: use it to size buffers. Do not write SVE loops for M4.
 - **AMX** (opcodes `0x00201000 | op<<5 | reg`) still executes set/clr on this M4 Max without a fault. It is undocumented, private, and Apple may change it. Reach it through Accelerate on M1 to M3, use SME2 on M4+, and never ship the raw opcodes.
 
-## 11. Symptom table
+## 11. Linker flags that break correct code
+
+**The rule: leave `.subsections_via_symbols` and `-dead_strip` out of a program.** Without that line the file is one atom, and ld keeps it whole. Use the line only in a file of kernels that never rely on a neighbour (`assets/kernels/`), where a caller wants the unused ones gone. `mc lint` reports a break of this rule as `split-atom`.
+
+Why: the line makes each named label start an atom of its own. A label that starts with `L`, or a number, belongs to the named label above it. Short branches, `adr`, `ldr x0, Lq` and falling through leave no relocation, so ld does not see that one atom needs the other. Measured on macOS 26.7.4, Xcode 27.2, with the line present:
+
+| `_main` reaches past another named label by | plain link | `-Wl,-dead_strip` |
+|---|---|---|
+| `cbz w0, Lpart2`, `b Lpart2` | right | SIGILL (132) |
+| falling through into the next named label | right | SIGILL (132) |
+| the same, with `.alt_entry next` above `next:` | right | right |
+| `adr x0, Ldata`, `ldr w0, Lq` | right | **wrong value, no crash** |
+| data: `[x1, #4]` with x1 = `t1`, where `t2:` starts | right | **wrong value, no crash** |
+
+`.alt_entry NAME` makes a named label part of the atom above it. It is the repair when you must keep the line.
+
+**`-delay_framework`** (AppKit loads at its first use, so a text command starts fast) replaces an `adrp x, sym@GOTPAGE` by a call to a helper. If any `stp x29, x30` stands earlier in the same atom, ld takes `bl`, and a routine that has not saved x30 loses its return address (exit 139). In a file that is one atom, that is nearly each leaf. Repair: save x30 before the GOT load, in each routine that `mc lint --delay-load` names. Do not repair it with `.subsections_via_symbols`: that opens the first trap.
+
+## 12. Calls that do half the work
+
+These return how far they came. Compare that number with what you asked for, each time: an ignored count is lost user data. `mc lint` reports `dropped-result`.
+
+- `write`, `read`, `pwrite`: loop until done, retry on EINTR (4). `linux.md` has the same rule.
+- `CFStringGetBytes` returns the UTF-16 units it converted. It stops at half a surrogate pair, which editing by code units can leave behind. An editor that ignored this cut a 34-byte file to 11 bytes. Write U+FFFD for that unit and go on: `text` in `assets/templates/doc.s`.
+- `CFStringCreateWithBytes` returns NULL when one byte is not valid. Refuse the file; do not fall back to a lossy decode and then save. With UTF-8 it also eats one byte order mark, whatever `isExternalRepresentation` says. Put a second mark in front if a save must give the file back unchanged.
+- `mkstemp`, `fsync`, `rename`, `close`: check the first three. Read `errno` before the next call writes over it.
+
+## 13. Symptom table
 
 | Symptom | Look at |
 |---|---|
@@ -219,5 +246,9 @@ You cannot pin a thread to a core. `pthread_set_qos_class_self_np(class, 0)` ste
 | SIGILL | NEON in streaming mode (also `movi d0, #0`), SVE outside it, `ctr_el0`, missing ISA feature |
 | value in a register vanishes at random | x18 |
 | doubles wrong after SME code | d8-d15 zeroed by `smstart` |
+| crash or a wrong constant only in the release link | `-dead_strip` and split atoms, §11 |
+| x30 wrong after a GOT load, only with `-delay_framework` | §11 |
+| a saved file is shorter than the text | a count nobody compared, §12 |
+| menu or alert shows no text | length field 0 in a hand-made `__cfstring` record |
 | Metal pipeline nil | error string not printed, pixel format mismatch |
 | `mprotect`/`mmap` EINVAL (22) | 4K alignment on a 16K system |

@@ -23,7 +23,7 @@ Example: cache hit/miss needs one request, a cache lookup, two explicit branches
 
 Use inline SVG/HTML for technical labels, charts, and relationships. Define a consistent grid and text sizes. Route connectors away from labels. Attach endpoints to actual boundaries. Keep arrowheads visible. Provide `title` and `desc` or equivalent nearby prose.
 
-Use generated raster images for illustration, not as the authority for exact facts. Prefer Replicate GPT Image 2 where the host has approved access. Inspect current schemas instead of guessing model identifiers. Generate a text-free base if labels or figures must be exact, then overlay them deterministically. Keep evidence and analogy visually distinct. Respect image licensing and do not upload private references without permission.
+Use generated raster images for illustration, not as the authority for exact facts. Prefer the current GPT Image model on Replicate where the host has approved access. Inspect current schemas instead of guessing model identifiers. Generate a text-free base if labels or figures must be exact, then overlay them deterministically. Keep evidence and analogy visually distinct. Respect image licensing and do not upload private references without permission.
 
 ## Inspect
 

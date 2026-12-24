@@ -1,0 +1,14 @@
+{
+ "_doc": "BERLOGA 3 per-shot motion overrides, read by scripts/motion.py from <project>/docs/motion_extra.json. extra = directed text (goes into the beats in the short recipe, into CONTINUITY in --long); locked = tripod shot (the lint refuses camera verbs on it); asleep = eyes closed plus sleepy breathing; window_rain = indoor shot with rain on the window; static_head = seconds of still opening a canary measured (above 1 s adds the IN MOTION opener). Every text states the wanted state positively.",
+ "c02": {"locked": true, "window_rain": true},
+ "c04": {"window_rain": true},
+ "c05": {"window_rain": true},
+ "c08": {"extra": "ONLY the tarpaulin cloth, the father's arm and the headlamp light change. The war-trike stays parked and every part of it stays exactly as in the opening frame: the same samovar at the same size and place, the same banner, the same pipes; every object keeps its size and its place. The mother stands still holding the icon."},
+ "c13": {"extra": "the bottle starts IN the cub's raised paw; real throwing physics: the arm swings forward, the bottle leaves the paw, travels one short arc under gravity, lands in the fire and disappears into it; the fire grows ONLY by unfurling more flat painted Khokhloma flame-leaves and berries, like a lacquer ornament growing; it stays a flat scarlet-and-gold painted ornament in every frame"},
+ "c14": {"extra": "the camera barely moves; the bears stay standing in this same night forest clearing beside the parked trike the whole time, and the trike stays parked; the father bear swings a big paw at the deer and stamps toward the squirrels; the deer and squirrels turn and run out of the frame to the right; the same dark night forest fills the frame to the last frame"},
+ "c16": {"locked": true},
+ "c19": {"extra": "the tiny people and little elephants run FORWARD in the direction they face, to the right, away from the trike: real running with legs moving forward, every step carries them further to the right; the trike follows them and rolls over the houses behind them"},
+ "c34": {"locked": true},
+ "c39": {"locked": true, "asleep": true, "extra": "only thin grey smoke drifts from the charred stumps; the ground, the trike and the bears stay as dark as painted"},
+ "c40": {"locked": true, "asleep": true, "extra": "the whole group stays fully in frame at the same size the whole time; the small moth flutters down and hides between the sleeping father and mother bear, peeking out"}
+}

@@ -1,5 +1,7 @@
 # AI Music-Video Playbook
 
+> **Archive (music-video 2.2.0, 2026-10-05).** This copy of `slopcore/PLAYBOOK.md` records the GSB and LOB films. SKILL.md supersedes it wherever both cover a rule. Still current here: section 1 (song generation) and section 5's text-film rules (typography, glyph checks, `ceil(t0·fps)`). Superseded: Kling v3 plates (the h3 family won the canaries; SKILL.md section 5), fixed batches of 5 (`pool.py`), plate length `ceil(shot)` (the 1/3/5/10/12 s grid), retiming at 0.68–0.9× (play from the head, retime within 0.9–1.1×), phot.dev film looks (the dry-brush painter and grade, SKILL.md section 7) and the cost table (SKILL.md section 17).
+
 Distilled from two finished films: **GENIUS / SICK / BOTH** (`gsb/`, 1080p charcoal rotoscope) and **LATEST / OUTDATED / BOTH** (`lob/`, 720p cyberpunk with the storyboard-to-video skill).
 
 The reusable tools live in `lob/tools/`: `rep.py`, `contact.py`, `at.py`, `plate.py`, `extract.sh`, `storyboard.py`, `gate.py` and `deliver.py`. Copy them into each new project.

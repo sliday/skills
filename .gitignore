@@ -1,3 +1,8 @@
 __pycache__/
 *.pyc
+.DS_Store
+.venv/
+.evals/
+.claude/worktrees/
+codedb.snapshot
 machine-code/examples/plasma/plasma

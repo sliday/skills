@@ -504,10 +504,14 @@ shot:                             // --shot OUT.bmp W H N
   stur w9, [x1, #2]               // file size
   mov x2, #54
   bl  _write
+  cmp x0, #54                     // a full disk writes less, and says so only here
+  b.ne usage
 2: mov w0, w23
   mov x1, x26
   lsl w2, w21, #2
   bl  _write
+  cmp x0, w21, uxtw #2
+  b.ne usage
   add x26, x26, x24
   subs w22, w22, #1
   b.ne 2b
