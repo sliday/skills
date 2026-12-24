@@ -16,12 +16,13 @@
   const lum = (p) => { const [r, g, b] = p.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const opaque = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return cx.getImageData(0, 0, 1, 1).data[3] === 255; };
+  const painted = (s) => s.backgroundImage !== 'none' && !s.backgroundSize.split(',')[0].trim().split(' ').some(v => /^[\d.]+(px|%)$/.test(v) && parseFloat(v) <= 4); // a hairline is an underline, not a fill
   const layers = (el) => { // background colors from the nearest opaque one down; null when an image shows through
     const out = [];
     for (let e = el; e; e = e.parentElement) {
       const s = getComputedStyle(e);
-      if (s.backgroundImage.includes('url(')) return null;
-      const stop = s.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)/); // a gradient counts as its first color
+      if (painted(s) && s.backgroundImage.includes('url(')) return null;
+      const stop = painted(s) && s.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)/); // a gradient counts as its first color
       if (stop) out.unshift(stop[0]);
       out.unshift(s.backgroundColor);
       if (opaque(s.backgroundColor) || (stop && opaque(stop[0]))) break;
@@ -29,13 +30,13 @@
     return out;
   };
   const chroma = (p) => Math.max(...p) - Math.min(...p);
-  const modal = [...document.querySelectorAll('dialog:modal, [aria-modal="true"]')].filter(d => d.getClientRects().length).pop();
-  const scope = modal || document.body;
   const seen = (el) => {
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return false;
     return el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : true;
   };
+  const modal = [...document.querySelectorAll('dialog:modal, [aria-modal="true"]')].filter(seen).pop(); // closed modals often stay in the page
+  const scope = modal || document.body;
   const short = (t) => t.replace(/\s+/g, ' ').trim().slice(0, 60);
   const ACTION = 'button, a, [role="button"], input[type="submit"]';
   const STATE = '[role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [aria-current], [aria-pressed], [aria-selected]';
@@ -45,9 +46,9 @@
     const r = b.getBoundingClientRect(), under = layers(b.parentElement);
     if (r.width < 56 || r.height < 24 || r.height > 80) return false; // icon buttons and cards
     const s = getComputedStyle(b);
-    if (s.backgroundImage !== 'none') return true;
+    if (painted(s) && (!under || s.backgroundImage.includes('url('))) return true;
     if (!under) return opaque(s.backgroundColor);
-    const fill = paint([...under, s.backgroundColor]), c = ratio(fill, paint(under));
+    const fill = paint(layers(b)), c = ratio(fill, paint(under));
     if (c < 2.95 && c >= 1.3 && chroma(fill) >= 96) weak.push(`"${short(b.innerText || b.value || '')}" ${c.toFixed(1)}:1`);
     return c >= 3 || (c >= 1.3 && chroma(fill) >= 96);
   });
@@ -56,7 +57,7 @@
   const walk = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
   for (let n; (n = walk.nextNode());) {
     const el = n.parentElement, t = n.data.trim();
-    if (!t || !/[\p{L}\p{N}]/u.test(t) || el.closest('script, style, noscript, svg, option') || !seen(el)) continue;
+    if (!t || !/[\p{L}\p{N}]/u.test(t) || el.closest('script, style, noscript, svg, option, video, audio, canvas') || !seen(el)) continue;
     if (texts.has(el)) { texts.get(el).text += ' ' + t; continue; }
     const s = getComputedStyle(el), under = layers(el), rgb = under && paint([...under, s.color]);
     const size = parseFloat(s.fontSize), weight = +s.fontWeight;
@@ -72,6 +73,15 @@
 
   const flags = [], flag = (id, detail) => flags.push({ id, detail });
   if (solids.length > 1) flag('competing-primaries', `${solids.length} solid buttons in view: ${solids.map(b => short(b.innerText || b.value || '')).join(' | ')}. Keep one; make the others outline or text.`);
+  if (!all.length) flag('nothing-measured', 'No text in view, so this is not a pass. Wait for the page to load, or run inside the frame that holds the content.');
+  const fields = [...scope.querySelectorAll('input, select, textarea')].filter(f => !/^(hidden|submit|button|reset|image)$/.test(f.type) && seen(f)).length;
+  const codes = new Set(Intl.supportedValuesOf?.('currency') ?? ['USD', 'EUR', 'GBP']);
+  const isValue = (t) => { // starts with a number, a sign or a currency: "$4,200", "EUR 49", "12 days"; not "June 2024" or "100 days of code"
+    const rest = codes.has(t.slice(0, 3)) ? t.slice(3) : t;
+    return /^\P{L}*\p{N}/u.test(rest) && (rest.match(/\p{L}/gu) || []).length <= 5;
+  };
+  const big = all.filter(t => !isValue(t.text)).reduce((m, t) => (t.size > (m?.size ?? 0) ? t : m), null); // a big number is a value, not a title; markup can't tell, many titles are plain divs
+  if (fields >= 3 && big?.size >= 48 && innerWidth >= 768) flag('title-over-task', `"${short(big.text)}" is ${big.size}px above ${fields} fields. On a working screen the first step leads: keep the title under about 40px.`);
   if (weak.length) flag('weak-primary', `Solid button close to its background: ${weak.join(', ')}. Aim for 3:1.`);
   if (body.length >= 8 && tones.length < 2) flag('no-quiet-text', 'All neutral text has about the same contrast. Give support text and metadata a lighter tone (4.5:1 or more).');
   const bold = chars(body.filter(t => t.weight >= 580)) / (chars(body) || 1);
