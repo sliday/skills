@@ -12,6 +12,7 @@ Before any CSS, write the ranked list for the screen. Keep it: step 4 compares t
 3  everything else: labels, metadata, help text, secondary actions
 ```
 
+- **Working screen or landing page?** On a working screen (form, catalog, search, editor, dashboard) level 1 is the first step of the task: the first field, the results, the number. The brand name and the page title are level 2 at most: keep them under about 40px on a desktop and never above twice the section titles. Only a landing page may lead with a big headline.
 - One item at level 1. If two items claim it, the screen has two jobs: split it, or choose.
 - Most content is level 3. If more than about a third sits at levels 1 and 2, rank again.
 - Rank by what the user needs, not by what the data model calls a title. In a metric card the number is level 1 and its name is level 3.
@@ -54,7 +55,10 @@ Common faults behind a flat screen, or one that leads with the wrong thing:
 - **All urgent items look equal.** Put the most serious one first and give it one more lever than the rest.
 - **Rows that hide their action.** Quiet is not invisible: a row that opens needs a chevron, or a name styled as a link.
 - **Labels louder than values.** Uppercase, bold, or colored labels over plain values. Swap the treatment.
-- **A box around everything.** Borders and backgrounds are loud. Group with space first, then a line, then a box.
+- **A brand name or headline larger than the task.** It wins the blur test and still loses the user: the eye lands on a name they already know. Give the size back to the first step.
+- **Emphasis that pushes the task down.** Space and size cost height. The first step, and the start of the content below it, stay in the first view at desktop and mobile size.
+- **Controls that lost their shape.** Quiet, but recognizable: search looks like a field, a filter has an arrow, a disabled button keeps a solid shape (a dashed outline reads as a drop zone).
+- **A box around everything. Borders and backgrounds are loud. Group with space first, then a line, then a box.
 - **Badges and icons with color on every item.** Color only the status that needs action.
 - **Quiet text made too faint.** Tertiary text under 4.5:1 is a different fault, not a stronger hierarchy.
 
@@ -67,7 +71,7 @@ Do this for each main screen, in light and dark mode, at desktop and mobile widt
 3. **Blur.** Add `html{filter:blur(6px) grayscale(1)}`, take a screenshot, and look at it. Name the first three things you see before you look at the ranked list. If they are not levels 1 and 2, or if you see several equal dark shapes, go back to step 2.
 4. **Quiet pass.** Take one element of level 3 at a time and make it one step quieter. Stop when the screen gets worse.
 
-Done when: the flags are zero or explained, and the blurred screenshot shows level 1 first.
+Done when: the flags are zero or explained, and the blurred screenshot shows level 1 first, and level 1 is the task, not the logo.
 
 ## Sources
 

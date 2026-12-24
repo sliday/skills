@@ -1,6 +1,6 @@
 ---
 name: ux-ui-ia
-version: 1.4.0
+version: 1.4.1
 description: Use when designing or reviewing interfaces, setting up a spacing scale or design tokens, or restructuring UI into a component system.
 author: Sliday
 license: MIT
