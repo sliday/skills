@@ -26,20 +26,24 @@ esac
 report=""
 for audit in grid-audit craft-audit; do
   s="$SELF_DIR/../scripts/$audit.sh"
-  [ -x "$s" ] || continue
-  out=$("$s" "$file" 2>/dev/null)
-  if [ $? -ne 0 ]; then report="$report$out"$'\n'; fi
+  [ -f "$s" ] || continue
+  out=$(bash "$s" "$file" 2>/dev/null)
+  [ $? -eq 1 ] || continue
+  out=$(printf '%s\n' "$out" | sed '/^---$/,$d')
+  n=$(printf '%s\n' "$out" | wc -l)
+  report="$report$(printf '%s\n' "$out" | head -7)"$'\n'
+  [ "$n" -le 7 ] || report="$report... $((n - 7)) more from $audit.sh"$'\n'
 done
 [ -n "$report" ] || exit 0
 
-printf '%s' "$report" | head -14 | python3 -c '
+printf '%s' "$report" | python3 -c '
 import json, sys
 reason = sys.stdin.read()
 print(json.dumps({
     "decision": "block",
     "reason": "ux-ui-ia design guard: defects in the file you just edited.\n"
               + reason
-              + "\nGrid: 4/8/12/16/24/32/48/64/96, type 12/14/16/18/20/24/30/36/48/60/72, or a named exception token. Craft: exact transition properties, <=300ms, scale(0.95) enters."
+              + "\nGrid: 4/8/12/16/24/32/48/64/96, type 12/14/16/18/20/24/30/36/48/60/72, or a named token with an \"exception: reason\" comment on its line. Craft: exact transition properties, <=300ms, scale(0.95) enters."
 }))
 ' 2>/dev/null || exit 0
 exit 0
