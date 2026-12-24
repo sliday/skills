@@ -3,7 +3,7 @@
 usage: rep.py <owner/model> <input.json|-> <out_prefix>
 jobs/jobs.jsonl gets a "submitted" record right after creation and a "final" record at the end (count calls by "event": "final").
 Inputs are logged as sent: ints and lists stay, data: URIs are elided, prompts become a sha256 plus the path of the .in.json that holds them."""
-import json, os, sys, time, urllib.request, pathlib, datetime, hashlib
+import http.client, json, os, sys, time, urllib.request, pathlib, datetime, hashlib
 TOK = os.environ["REPLICATE_API_TOKEN"]
 H = {"Authorization": f"Bearer {TOK}", "Content-Type": "application/json", "Prefer": "wait=5", "User-Agent": "gsb-pipeline/1.0 (python)"}
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -17,7 +17,7 @@ def req(url, data=None):
             body = e.read().decode()[:500]
             if e.code in (429, 502, 503, 504) and i < 2: time.sleep(10 * (i + 1)); continue
             raise SystemExit(f"HTTP {e.code}: {body}")
-        except OSError as e:  # dropped connection: repeat reads only, because a repeated submit could pay twice
+        except (OSError, http.client.HTTPException) as e:  # dropped connection: repeat reads only, because a repeated submit could pay twice
             if data is None and i < 2: time.sleep(10 * (i + 1)); continue
             raise SystemExit(f"network error on {url}: {e}")
 

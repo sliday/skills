@@ -12,3 +12,4 @@ if '"succeeded"' in out:
     f = next(x for x in os.listdir("keyframes") if x.startswith(f"{sid}_tk."))
     Image.open(f"keyframes/{f}").convert("RGB").resize((2048, 1152)).save(src, quality=94); os.remove(f"keyframes/{f}")
 print(out)
+if '"succeeded"' not in out: sys.exit(1)

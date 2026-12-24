@@ -27,6 +27,24 @@ PATH_PATTERN = (r'(?:/(?:Users|home)/(?P<posix>[^/\\\s]+(?=[/\\])|\w(?:[\w.@+-]*
 PHONE_PATTERN = r'(?<![\w])\+?\d[\d ()-]{7,}\d(?!\w)'
 
 
+def _bare_windows_end(text, match):
+    """End of a Windows username with spaces and no separator after it.
+
+    Inside quotes it runs to the closing quote; in prose it takes capitalized words.
+    """
+    quote = text[match.start() - 1:match.start()]
+    if quote in ('"', "'", '`'):
+        rest = re.match(r'(?: [^\s/\\:*?"<>|\'`]+){1,3}(?=' + re.escape(quote) + ')', text[match.end():])
+        if rest:
+            return match.end() + rest.end()
+    end = match.end()
+    for word in re.finditer(r' (\w(?:[\w.-]*\w)?)', text[end:end + 120]):
+        if word.start() + match.end() != end or not word.group(1)[0].isupper():
+            break
+        end = match.end() + word.end()
+    return end
+
+
 def _username_matches(text):
     """Return (path match, username span, inside a web URL) for each home path."""
     urls = [m.span() for m in re.finditer(URL_PATTERN, text, re.IGNORECASE)]
@@ -36,7 +54,10 @@ def _username_matches(text):
         # https://example.com/home/about is a web page, not a home folder.
         if in_url and text[match.end():match.end() + 1] not in ('/', '\\'):
             continue
-        result.append((match, match.span(match.lastgroup), in_url))
+        start, end = match.span(match.lastgroup)
+        if match.lastgroup == 'windows' and text[end:end + 1] not in ('/', '\\'):
+            end = _bare_windows_end(text, match)
+        result.append((match, (start, end), in_url))
     return result
 
 
@@ -193,8 +214,8 @@ def _path_syntax(text):
     for match, (start, end), in_url in _username_matches(text):
         if in_url:
             continue
-        tail = re.match(r'[^\s<>"\']*', text[match.end():]).group()
-        result.append((end, [(match.start(), start), (end, match.end() + len(tail))]))
+        tail = re.match(r'[^\s<>"\']*', text[end:]).group()
+        result.append((end, [(match.start(), start), (end, end + len(tail))]))
     return result
 
 
@@ -231,6 +252,14 @@ def detect_spans(text: str, level='low', offline=False, engine='privacy-filter',
         modeled = _subtract_spans(modeled, supplemental_spans(text, syntax=True))
         # Trim a detection that swallows the path; keep one inside its tail (a name).
         for username_end, preserved in paths:
+            tail_start, tail_end = preserved[1]
+            reach = [b for a, b in modeled if a < username_end and b > tail_start]
+            if reach:
+                # The trim could drop a name in the tail, so ask about the tail alone.
+                # A name with a space runs past the tail: take all the model labeled.
+                tail = re.sub(r'[/\\_]', ' ', text[tail_start:max(tail_end, *reach)])
+                tail_spans = model_spans(tail, offline, level) if tail.strip() else []
+                spans += [(tail_start + a, tail_start + b) for a, b in tail_spans if 0 <= a < b <= len(tail)]
             modeled = [piece for span in modeled for piece in
                        (_subtract_spans([span], preserved) if span[0] < username_end else [span])]
         spans += modeled

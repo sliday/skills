@@ -80,6 +80,27 @@ class TextTests(unittest.TestCase):
                 ('See https://example.com/home/about now', 'See https://example.com/home/about now')]:
             self.assertEqual(m.redact(text, m.detect_spans(text, engine='patterns'))[0], expected)
 
+    def test_bare_windows_user_with_a_space(self):
+        for text, expected in [
+                ('C:\\Users\\Alice Smith', 'C:\\Users\\[REDACTED]'),
+                ('Home is C:\\Users\\Alice Smith.', 'Home is C:\\Users\\[REDACTED].'),
+                ('"C:\\Users\\alice smith"', '"C:\\Users\\[REDACTED]"'),
+                ('C:\\Users\\alice is gone', 'C:\\Users\\[REDACTED] is gone'),
+                ('C:\\Users\\Alice\nNext line', 'C:\\Users\\[REDACTED]\nNext line')]:
+            self.assertEqual(m.redact(text, m.detect_spans(text, engine='patterns'))[0], expected)
+
+    def test_name_in_the_tail_survives_a_model_label_on_the_whole_path(self):
+        def model(text, *args, **kwargs):
+            if 'Users' in text:
+                return [(0, len(text))]
+            start = text.find('Jane Smith')
+            return [] if start < 0 else [(start, start + 10)]
+        for path in ('/Users/alice/clients/Jane Smith/contract.pdf', '/Users/alice/Jane_Smith.pdf'):
+            with patch.object(m, 'model_spans', side_effect=model):
+                output = m.redact(path, m.detect_spans(path))[0]
+            self.assertNotIn('Jane', output)
+            self.assertNotIn('Smith', output)
+
     def test_identifiers_inside_a_path_tail_are_masked(self):
         for private in ('jane@example.com', '123-45-6789', '+14155550124'):
             text = '/Users/alice/mail/' + private + '/notes.txt'

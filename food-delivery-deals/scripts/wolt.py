@@ -89,6 +89,13 @@ def coord(text: str) -> float:
     return round(value, 3)
 
 
+def latitude(text: str) -> float:
+    value = coord(text)
+    if abs(value) > 90:
+        raise ValueError("latitude out of range")
+    return value
+
+
 def is_first_order(text: str) -> bool:
     return any(marker in text.lower() for marker in ("new user", "first order", "1st order"))
 
@@ -548,7 +555,7 @@ def build_parser() -> argparse.ArgumentParser:
     cities = sub.add_parser("cities", parents=[common], help="list Wolt cities with slug, country code and coordinates")
     cities.add_argument("query", nargs="?")
     venues = sub.add_parser("venues", parents=[common], help="venues delivering to a point, with offer badges")
-    venues.add_argument("--lat", type=coord, required=True)
+    venues.add_argument("--lat", type=latitude, required=True)
     venues.add_argument("--lon", type=coord, required=True)
     venues.add_argument("--retail", action="store_true", help="shops and groceries instead of restaurants")
     venues.add_argument("--discounted", action="store_true", help="only venues with an offer that is not platform-wide")
@@ -557,7 +564,7 @@ def build_parser() -> argparse.ArgumentParser:
     venues.add_argument("--sort", choices=["rating", "eta", "fee"], help="rating high to low, eta or guest fee low to high")
     venues.add_argument("--limit", type=int, default=50)
     deals = sub.add_parser("deals", parents=[common], help="best venue-specific offers near a point, ranked by size")
-    deals.add_argument("--lat", type=coord, required=True)
+    deals.add_argument("--lat", type=latitude, required=True)
     deals.add_argument("--lon", type=coord, required=True)
     deals.add_argument("--retail", action="store_true", help="shops and groceries instead of restaurants")
     deals.add_argument("--venues", type=int, default=8, help=f"how many venues to open (max {MAX_DEAL_VENUES}, ~2 requests each)")
@@ -566,7 +573,7 @@ def build_parser() -> argparse.ArgumentParser:
     deals.add_argument("--limit", type=int, default=20, help="how many deals to print")
     discounts = sub.add_parser("discounts", parents=[common], help="a venue's campaigns and fees")
     discounts.add_argument("slug")
-    discounts.add_argument("--lat", type=coord, required=True)
+    discounts.add_argument("--lat", type=latitude, required=True)
     discounts.add_argument("--lon", type=coord, required=True)
     discounts.add_argument("--currency", help="ISO code; detected from the fee text when omitted")
     discounts.add_argument("--all", action="store_true", help="include new-user offers")

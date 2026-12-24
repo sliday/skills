@@ -9,6 +9,7 @@ BASE = [("source/refs/style/s2_giant_bears.jpg", "the master STYLE painting: nai
         ("bibles/char/library.jpeg", "the CHARACTER LIBRARY: the exact look of every character, prop, house and church")]
 EXTRA_REFS = {"c18": [("keyframes/c19_start.jpg", "how the tiny village, its crooked houses and onion churches must be painted")],
               "c35": [("keyframes/c19_start.jpg", "how the tiny village must be painted")]}
+bad = 0
 for sid in [a for a in sys.argv[1:] if not a.startswith("--")]:
     refs = BASE + EXTRA_REFS.get(sid, [])
     names = " ".join(f"Image {i+1} is {d}." for i, (_, d) in enumerate(refs))
@@ -18,4 +19,5 @@ for sid in [a for a in sys.argv[1:] if not a.startswith("--")]:
     inp = {"prompt": prompt, "image_url": f"keyframes/{sid}_start.jpg", "reference_image_urls": [r for r, _ in refs],
            "duration": M[sid]["duration"], "resolution": "1080P", "prompt_expansion_mode": "disabled", "aspect_ratio": "16:9"}
     pathlib.Path(f"clips/{sid}.fal.in.json").write_text(json.dumps(inp, ensure_ascii=False))
-    r = subprocess.run([".venv/bin/python", "tools/fal.py", "minimax/h3-max/reference-to-video", f"clips/{sid}.fal.in.json", f"clips/{sid}"], capture_output=True, text=True); print(r.stdout + r.stderr)
+    r = subprocess.run([".venv/bin/python", "tools/fal.py", "minimax/h3-max/reference-to-video", f"clips/{sid}.fal.in.json", f"clips/{sid}"], capture_output=True, text=True); print(r.stdout + r.stderr); bad += r.returncode != 0
+sys.exit(1 if bad else 0)

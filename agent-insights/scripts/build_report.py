@@ -42,7 +42,9 @@ def ro(path:Path):
 def pname(v:Any)->str:
  s=clean(v) or "(unknown)"
  if s=="~" or s==HOME.name or re.fullmatch(r"(?:/Users|/home|[A-Za-z]:\\Users)[/\\][^/\\]+[/\\]?",s) or Path(os.path.expanduser(s))==HOME:return "(home)"
- if "/" in s or "\\" in s:s=Path(os.path.expanduser(s)).name or s
+ if "/" in s or "\\" in s:
+  s=Path(os.path.expanduser(s)).name or s
+  if s==HOME.name:return "(user-named project)"  # a real project: count it, but keep the account name out of the report
  return s[:80]
 def stub(name:str,path:Path,kind:str)->dict:return {"name":name,"available":path.exists(),"kind":kind}
 def private_write(path:Path,text:str):
@@ -190,7 +192,7 @@ def check_json(path:Path)->dict:
  except (OSError,json.JSONDecodeError) as e:return {"ok":False,"path":str(path),"error":type(e).__name__}
  bad=sensitive_hits(json.dumps(data,ensure_ascii=False));keys=forbidden_json_paths(data);return {"ok":not bad and not keys,"path":str(path),"sensitive_pattern_hits":bad,"forbidden_keys":keys}
 def selftest():
- assert candidate("review and test");assert not candidate("<teammate-message> work");assert epoch(1_800_000_000_000)==1_800_000_000;assert pname("/Users/x/Playground/demo")=="demo";assert sensitive_hits("token ghp_abcdefghijklmnopqrstuvwxyz");assert forbidden_json_paths({"prompt_text":"secret"})==["$.prompt_text"];print(json.dumps({"ok":True,"tests":6}));return 0
+ assert candidate("review and test");assert not candidate("<teammate-message> work");assert epoch(1_800_000_000_000)==1_800_000_000;assert pname("/Users/x/Playground/demo")=="demo";assert pname(f"/x/projects/{HOME.name}")=="(user-named project)";assert pname(str(HOME))==pname(HOME.name)=="(home)";assert sensitive_hits("token ghp_abcdefghijklmnopqrstuvwxyz");assert forbidden_json_paths({"prompt_text":"secret"})==["$.prompt_text"];print(json.dumps({"ok":True,"tests":8}));return 0
 def main():
  a=argparse.ArgumentParser();a.add_argument("--days",type=int,default=30);a.add_argument("--sources",default="claude,codex,gemini,kimi,hermes");a.add_argument("--output",type=Path,default=DEFAULT_HTML);a.add_argument("--json-output",type=Path,default=DEFAULT_JSON);a.add_argument("--open",action="store_true");a.add_argument("--check",type=Path);a.add_argument("--check-json",type=Path);a.add_argument("--self-test",action="store_true");x=a.parse_args()
  if x.self_test:return selftest()
