@@ -27,21 +27,40 @@ PATH_PATTERN = (r'(?:/(?:Users|home)/(?P<posix>[^/\\\s]+(?=[/\\])|\w(?:[\w.@+-]*
 PHONE_PATTERN = r'(?<![\w])\+?\d[\d ()-]{7,}\d(?!\w)'
 
 
+_NAME_WORD = re.compile(r" ((?:\w|[JS]r)\.(?!\w)|\w(?:[\w.'\u2019-]{0,60}\w)?)")
+_NAME_PARTICLES = frozenset('al bin da de del den der di do dos du el la le ter van von zu'.split())
+
+
 def _bare_windows_end(text, match):
     """End of a Windows username with spaces and no separator after it.
 
-    Inside quotes it runs to the closing quote; in prose it takes capitalized words.
+    Inside quotes it runs to the closing quote. In prose it takes words that can be a
+    name: not lower case, a particle before such a word, or one last word on the line.
+    When unsure it masks: one lost word costs less than a leaked surname.
     """
+    end = match.end()
     quote = text[match.start() - 1:match.start()]
     if quote in ('"', "'", '`'):
-        rest = re.match(r'(?: [^\s/\\:*?"<>|\'`]+){1,3}(?=' + re.escape(quote) + ')', text[match.end():])
+        rest = re.match(r'[^\r\n/\\:*?"<>|' + quote + r']{0,60}(?=' + quote + ')', text[end:])
         if rest:
-            return match.end() + rest.end()
-    end = match.end()
-    for word in re.finditer(r' (\w(?:[\w.-]*\w)?)', text[end:end + 120]):
-        if word.start() + match.end() != end or not word.group(1)[0].isupper():
+            return end + rest.end()
+    first = re.match(r"(?:['\u2019]\w+)+", text[end:])
+    if first:
+        end += first.end()
+    elif end - match.start(match.lastgroup) == 1 and re.match(r'\. \w', text[end:]):
+        end += 1
+    pending = end
+    for _ in range(4):
+        word = _NAME_WORD.match(text, pending)
+        if not word:
             break
-        end = match.end() + word.end()
+        pending = word.end()
+        if not word.group(1)[0].islower():
+            end = pending
+        elif word.group(1) not in _NAME_PARTICLES:
+            if word.start() == end and re.match(r'[ \t.,;:!?)\]]*(?:[\r\n]|$)', text[pending:]):
+                end = pending
+            break
     return end
 
 

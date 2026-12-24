@@ -86,8 +86,24 @@ class TextTests(unittest.TestCase):
                 ('Home is C:\\Users\\Alice Smith.', 'Home is C:\\Users\\[REDACTED].'),
                 ('"C:\\Users\\alice smith"', '"C:\\Users\\[REDACTED]"'),
                 ('C:\\Users\\alice is gone', 'C:\\Users\\[REDACTED] is gone'),
-                ('C:\\Users\\Alice\nNext line', 'C:\\Users\\[REDACTED]\nNext line')]:
-            self.assertEqual(m.redact(text, m.detect_spans(text, engine='patterns'))[0], expected)
+                ('C:\\Users\\Alice\nNext line', 'C:\\Users\\[REDACTED]\nNext line'),
+                ('C:\\Users\\Alice A1 B2 C3 D4 E5', 'C:\\Users\\[REDACTED] E5'),
+                ("C:\\Users\\alice smith", "C:\\Users\\[REDACTED]"),
+                ("C:\\Users\\alice smith.", "C:\\Users\\[REDACTED]."),
+                ("C:\\Users\\Alice van der Berg", "C:\\Users\\[REDACTED]"),
+                ("C:\\Users\\Pat O'Brien", "C:\\Users\\[REDACTED]"),
+                ("C:\\Users\\Pat O\u2019Brien is here", "C:\\Users\\[REDACTED] is here"),
+                ("C:\\Users\\O'Brien is here", "C:\\Users\\[REDACTED] is here"),
+                ("C:\\Users\\Alice J. Smith", "C:\\Users\\[REDACTED]"),
+                ("C:\\Users\\J. Smith", "C:\\Users\\[REDACTED]"),
+                ("C:\\Users\\Alice Smith Jr. is here", "C:\\Users\\[REDACTED] is here"),
+                ("C:\\Users\\\u738b \u5c0f\u660e", "C:\\Users\\[REDACTED]"),
+                ("C:\\Users\\alice is gone", "C:\\Users\\[REDACTED] is gone"),
+                ("C:\\Users\\Alice. Then stop", "C:\\Users\\[REDACTED]. Then stop"),
+                ("C:\\Users\\Alice Smith. then stop", "C:\\Users\\[REDACTED]. then stop"),
+                ('"C:\\Users\\Pat O\'Brien"', '"C:\\Users\\[REDACTED]"')]:
+            with self.subTest(text):
+                self.assertEqual(m.redact(text, m.detect_spans(text, engine='patterns'))[0], expected)
 
     def test_name_in_the_tail_survives_a_model_label_on_the_whole_path(self):
         def model(text, *args, **kwargs):
