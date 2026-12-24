@@ -186,7 +186,8 @@ Hotelist has two read paths that return different data. Use both when you can:
 The MCP returns at most 10 hotels per search, so it never yields a rank or
 percentile. Join its results to the CLI by the hotel ID inside the booking
 link: `hotelist.com/book/FGLISLUM/agoda` means
-`scripts/hotelist.py detail FGLISLUM`. MCP arguments, traps and the raw protocol
+`scripts/hotelist.py detail FGLISLUM`; for coordinates and rank use `search`
+with `--limit 1000`, because the default prints 10 hotels. MCP arguments, traps and the raw protocol
 are in `references/hotelist-api.md`; read its MCP section before the first
 call, because the server ignores unknown amenity names without an error. If
 one path fails, use the other and name the fields you could not get.
@@ -306,8 +307,8 @@ Evidence labels: **confirmed**, **likely**, **unverified**, **conflicting**, or
 
 ### Neighborhood check
 
-For every finalist with known coordinates (`scripts/hotelist.py search` returns
-them; `detail` and the MCP do not), run Hoodmaps `find_area` (limit 3)
+For every finalist with known coordinates (`scripts/hotelist.py search --limit 1000`
+returns them; `detail` and the MCP do not), run Hoodmaps `find_area` (limit 3)
 and record the nearest areas, their category, tag and distance. A `crime`
 category or sketchy flag near the hotel adds
 `"<hotel>" safe OR sketchy OR street OR night` to that finalist's 5.1 queries;

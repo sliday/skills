@@ -19,6 +19,8 @@ usage:
 """
 import os, sys, json, math, time
 import numpy as np, cv2
+# numba's disk cache breaks when __main__ and the spawned __mp_main__ share it: one folder for each
+os.environ["NUMBA_CACHE_DIR"] = os.path.join(os.environ.get("NUMBA_CACHE_DIR") or os.path.expanduser("~/.cache/drybrush-numba"), __name__.strip("_"))
 from numba import njit
 
 W, H = map(int, os.environ.get("DRYBRUSH_SIZE", "1920x1080").split("x"))  # frame size (9:16: DRYBRUSH_SIZE=1080x1920)
@@ -313,7 +315,7 @@ def main():
     if cmd == "frames":
         P = Painter(palette)
         for f in map(int, sys.argv[5:]):
-            t = time.time(); _write(out_dir, f, P.paint(_read(frames_dir, f))); print(f, f"{time.time() - t:.2f}s", flush=True)
+            P.reset(); t = time.time(); _write(out_dir, f, P.paint(_read(frames_dir, f))); print(f, f"{time.time() - t:.2f}s", flush=True)
         return
     if cmd == "video":
         cuts = json.load(open(sys.argv[5])); args = sys.argv[6:]

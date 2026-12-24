@@ -34,6 +34,7 @@ def plan():
     for c in chunks:
         if fixed and (c[1] - c[0] + 1) < 2 * FPS and (c[1] - fixed[-1][0] + 1) <= 10 * FPS: fixed[-1][1] = c[1]
         else: fixed.append(c)
+    if len(fixed) > 1 and (fixed[0][1] - fixed[0][0] + 1) < 2 * FPS and (fixed[1][1] - fixed[0][0] + 1) <= 10 * FPS: fixed[0:2] = [[fixed[0][0], fixed[1][1]]]   # the first has only a next one
     out = [{"n": i, "f0": a, "f1": b, "dur": round((b - a + 1) / FPS, 3)} for i, (a, b) in enumerate(fixed)]
     json.dump(out, open(R / "chunks.json", "w"), indent=1)
     print(len(out), "chunks;", "min %.2f s max %.2f s" % (min(c["dur"] for c in out), max(c["dur"] for c in out)), "total %.1f s" % sum(c["dur"] for c in out))

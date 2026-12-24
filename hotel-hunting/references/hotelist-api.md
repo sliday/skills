@@ -132,8 +132,14 @@ That ID works in the CLI:
 
 1. `scripts/hotelist.py detail <HOTEL_ID>` adds the AI photo and review scores,
    source agreement, per-source scores and freshness;
-2. `scripts/hotelist.py search "<city, country>" --json` adds coordinates and
-   the cohort rank for the same ID.
+2. `scripts/hotelist.py search "<city, country>" --limit 1000 --json` adds
+   coordinates and the cohort rank: take the record with the same `hotel_id`.
+   Keep the `--limit`: the default prints the 10 best-rated hotels only.
+3. ID not in the list: the hotel stands outside the 10 km box, or the box holds
+   more hotels than the server returns (250 in one answer). Search its own town
+   ("Cascais, Portugal", not "Lisbon"), or its area with `--lat --lng
+   --radius-km 3`. Its cohort is then that search, so name it beside the rank.
+   Still absent: write "coordinates unknown" and skip the Hoodmaps check.
 
 The MCP returns none of those fields.
 
