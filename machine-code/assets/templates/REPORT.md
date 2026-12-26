@@ -6,6 +6,7 @@ Run: `COMMAND`. Built with: `mc --version`, OS, assembler version.
 |---|---|---|
 | Correct | tested: N fuzz cases against ORACLE, 0 differ | `./race.sh --no-time` |
 | The test can see a bug | N of M broken copies noticed, 0 NOT RUN | `./race.sh --mutate` |
+| Right for all inputs | PROVED for the piece PIECE under the condition CONDITION, or: not proved, fuzz only | `references/prove-no-fault.md` |
 | Stays in its memory, ends | proved for all inputs under the contract CONTRACT, or: not proved | `references/prove-no-fault.md` |
 | Fast | paste the `report:` line of `mc race --report` | chip, load, rival and flags |
 | At its floor | measured / floor, in cycles | `mc floor` |

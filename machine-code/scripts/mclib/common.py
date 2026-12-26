@@ -117,7 +117,7 @@ def triple(arch, os_):
 # ---------------------------------------------------------------- objects
 def read_object(data):
     """Parse a 64-bit little-endian Mach-O, ELF or COFF relocatable object.
-    -> {"text": bytes, "syms": {name: offset in text}, "globals": set of names, "relocs": [(offset, symbol)]}"""
+    -> {"text": bytes, "at": its offset in the file, "syms": {name: offset in text}, "globals": set of names, "relocs": [(offset, symbol)]}"""
     try:
         if data[:4] == b"\xcf\xfa\xed\xfe":
             return _read_macho(data)
@@ -160,7 +160,7 @@ def _read_macho(d):
             s, ext = r & 0xffffff, (r >> 27) & 1
             rel.append((a, names[s][0] if ext and s < len(names) else "section %d" % s))
         syms = {n: v - addr for n, ty, se, v in names if n and (ty & 0x0e) == 0x0e and se == idx and not ty & 0xe0}
-        return {"text": d[fo:fo + sz], "syms": syms, "relocs": rel, "globals": {n for n, ty, _s, _v in names if ty & 1}}
+        return {"text": d[fo:fo + sz], "at": fo, "syms": syms, "relocs": rel, "globals": {n for n, ty, _s, _v in names if ty & 1}}
     return {"text": b"", "syms": {}, "globals": set(), "relocs": []}
 
 
@@ -189,7 +189,7 @@ def _read_elf(d):
             for i in range(s[5] // 24):
                 a, info, _add = struct.unpack_from("<QQq", d, s[4] + 24 * i)
                 rel.append((a, symtab[info >> 32] or "section"))
-    return {"text": d[S[t][4]:S[t][4] + S[t][5]], "syms": syms, "relocs": rel, "globals": glob_}
+    return {"text": d[S[t][4]:S[t][4] + S[t][5]], "at": S[t][4], "syms": syms, "relocs": rel, "globals": glob_}
 
 
 def _read_coff(d):
@@ -214,7 +214,7 @@ def _read_coff(d):
                 a, si, _t = struct.unpack_from("<IIH", d, ro + 10 * k)
                 rel.append((a, names.get(si, "?")))
             syms = {n: v for n, v, sec, _c in raw if sec == s + 1 and n != ".text"}
-            return {"text": d[fo:fo + sz], "syms": syms, "relocs": rel, "globals": {n for n, _v, _s, cl in raw if cl == 2}}
+            return {"text": d[fo:fo + sz], "at": fo, "syms": syms, "relocs": rel, "globals": {n for n, _v, _s, cl in raw if cl == 2}}
     return {"text": b"", "syms": {}, "globals": set(), "relocs": []}
 
 

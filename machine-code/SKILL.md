@@ -114,7 +114,7 @@ Mistakes that assembled cleanly and were still wrong. Look for these in your own
 ## 5. Read what the job needs
 
 - An app or a tool with many routines: `references/programs.md`
-- A proof, for all inputs, that a routine stays in its memory and ends (NoCompiler, Lean): `references/prove-no-fault.md`
+- A proof, for all inputs: that a routine stays in its memory and ends (NoCompiler, Lean), or that a short piece gives the right result (zerolang, z3): `references/prove-no-fault.md`
 - Any macOS program, window, Metal, objc from asm, signing, JIT, linker flags: `references/macos-arm64.md`
 - Linux syscalls, static ELF, feature detection, perf: `references/linux.md`. Smallest binaries: `examples/tiny-elf/` (253 and 191 bytes). x86-64 Linux from a Mac: `scripts/x86-vm.sh` runs it on a real x86-64 kernel
 - Windows ABI, PE, imports: `references/windows-x64.md` (written from documentation, not run)

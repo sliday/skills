@@ -637,6 +637,7 @@ def main(argv):
     o = p.parse_args(argv)
     crt.posix_only("race")
     o.no_time = o.no_time or bool(o.mutate)
+    o.asked = {"--n": o.n, "--dist": o.dist}              # as given: a timed run fills in its own
     o.layouts = o.layouts if o.layouts is not None else 4 if o.steps else 15
     o.rounds = o.rounds or (12 if o.steps else 40)
     if o.ecore:
@@ -933,7 +934,7 @@ def spec_change(R, o, text):
         with open(p, "rb") as f:
             return hashlib.sha256(f.read()).hexdigest()[:10]
     now = {"reference": digest(o.ref), "--sig": o.sig, "--tol": o.tol, "--atol": o.atol, "--gen": digest(o.gen) if o.gen else None, "--gen-exact": o.gen_exact,
-           "--specials": o.specials, "--alias": "=".join(o.alias) or None, "--cases": o.cases, "--cflags": o.cflags, "--n": o.n, "--dist": o.dist}
+           "--specials": o.specials, "--alias": "=".join(o.alias) or None, "--cases": o.cases, "--cflags": o.cflags, **o.asked}
     key, path = os.path.abspath(o.asm) + "\0" + o.sym, os.path.join(cache_dir(), "race-spec.json")
     try:
         with open(path) as f:

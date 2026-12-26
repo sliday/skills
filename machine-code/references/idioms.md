@@ -1,6 +1,6 @@
 # Question to instructions (AArch64)
 
-Each block is a whole function in words: arguments in x0, x1, x2, result in x0. `tests/test_idioms.sh` runs every one against a C oracle on random and edge inputs, so paste without fear and rename registers with `mc enc`. Constants: `mc imm VALUE`. Cycles: Apple M4 Max P core, macOS 26.6.2.
+Each block is a whole function in words: arguments in x0, x1, x2, result in x0. `tests/test_idioms.sh` runs every one against a C oracle on random and edge inputs (15 are also proved for all inputs: `references/prove-no-fault.md`), so paste without fear and rename registers with `mc enc`. Constants: `mc imm VALUE`. Cycles: Apple M4 Max P core, macOS 26.6.2.
 
 Reach for these when a loop body holds a branch, a byte load or a divide.
 
@@ -326,6 +326,7 @@ d65f03c0 ; ret
 | hex digit to value (input is a hex digit) | 2, 4 | `and v2, v0, k(0x1f)` ; `tbl v0, {T0,T1}, v2`, T0[1..6] = 10..15, T1[0..9] = 0..9 |
 | nibble to hex digit | 1, 2 | `tbl v0, {"0123456789abcdef"}, v0` |
 | average, rounded down, no overflow | 1, 2 | `uhadd v0, v0, v1` |
+| average, rounded up, no overflow | 1, 2 | `urhadd v0, v0, v1` |
 
 `tbl` with 3 registers takes 2 vector slots, with 4 it takes 3, and both have latency 4 (2 for one or two registers).
 

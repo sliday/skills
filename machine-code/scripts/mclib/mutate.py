@@ -76,7 +76,7 @@ def run(o, R, d, hinfo, start, hsym, L0, link_rest, times, explain, sme):
         return
     with open(d + "/hand.o", "rb") as f:
         whole = f.read()
-    base = whole.find(hinfo["text"])
+    base = hinfo["at"]
     trap = lambda b: TRAP.to_bytes(4, "little") if host()["arch"] == "arm64" else b"\xcc" + b[1:]
     jobs = [("control", None, b"")]
     for n, bl in enumerate(blocks):
@@ -99,8 +99,7 @@ def run(o, R, d, hinfo, start, hsym, L0, link_rest, times, explain, sme):
         r = sh(cmd)
         return None if r.returncode else "|" + u if mac else d + "/%s.so|%s" % (u, o.sym)
 
-    env = dict(os.environ, MC_ALARM="3")
-    env.pop("MC_DUMP", None)
+    env = {k: v for k, v in os.environ.items() if k not in ("MC_DUMP", "MC_ALARM")}
     with ThreadPoolExecutor(min(8, max(2, (os.cpu_count() or 4) // 2))) as ex:
         syms = list(ex.map(make, range(len(jobs))))
         drv = d + "/drv"
@@ -110,8 +109,6 @@ def run(o, R, d, hinfo, start, hsym, L0, link_rest, times, explain, sme):
             if r.returncode:
                 R["mutate"] = {"refused": "the broken copies do not link: " + r.stderr.strip()[-300:]}
                 return
-
-        end = time.time() + o.mutate
 
         def test(i):
             if not syms[i]:
@@ -127,8 +124,12 @@ def run(o, R, d, hinfo, start, hsym, L0, link_rest, times, explain, sme):
             return "noticed" if kinds & {"crash", "abi", "bounds", "result"} else "unclear"
 
     # one SME unit serves a whole cluster of cores: eight copies at once are slower than one after the other
+    t = time.time()
+    got = [test(0)]             # the unbroken copy, with the limit of the race: its time sets the limit for the others
+    env["MC_ALARM"] = str(min(10, max(3, int(3 * (time.time() - t)) + 1)))
+    end = time.time() + o.mutate
     with ThreadPoolExecutor(1 if sme else min(8, max(2, (os.cpu_count() or 4) // 2))) as ex:
-        got = list(ex.map(test, range(first)))
+        got += ex.map(test, range(1, first))
         dark = {jobs[i][1] for i in range(1, first) if got[i] == "passed"}
         todo = [i for i in range(first, len(jobs)) if jobs[i][1] not in dark]
         random.Random(1).shuffle(todo)          # if the time runs out, what is left is spread over the code
