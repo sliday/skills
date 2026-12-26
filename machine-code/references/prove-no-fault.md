@@ -1,6 +1,6 @@
 # Can you prove that the next instruction cannot fail?
 
-For one routine, yes. No tool does it for a whole AppKit program. Tried on 2026-12-24, on an Apple M4 Max with macOS 26.7.4.
+For one routine, yes. No tool does it for a whole AppKit program. Tried on 2026-12-24 and 26, on an Apple M4 Max with macOS 26.7.4.
 
 An instruction can fail in four ways, and a different check answers each:
 
@@ -9,6 +9,7 @@ An instruction can fail in four ways, and a different check answers each:
 | the word is no instruction, or this CPU lacks it | `mc words`, `mc audit --baseline apple-m1` | complete for the words that are there |
 | control runs into data, off the end, or to a stripped atom | `mc lint` (`falls-off`, `split-atom`) | follows the code; `br` to an unknown target is not followed |
 | it touches memory it does not own | `mc race` (guard pages) | each case it ran |
+| one of these on a path that no case enters | `mc race --mutate` (NOT RUN) | names the path; does not check it |
 | the same, for **all** inputs | NoCompiler, below | a proof, under the contract that you write |
 
 ## NoCompiler
@@ -48,6 +49,16 @@ count_byte:
 	.size count_byte, .-count_byte
 ```
 
+**A proof is worth its contract.** The condition on the input is a `where` line before `out`; after `out`, `where` is a promise about the result. Tried on the routine above, with a planted read of `[x0, #4000]`:
+
+| Condition | Verdict on the wild read |
+|---|---|
+| none | rejected |
+| `where 1 ≤ n, n ≤ 0` (no input can meet it) | **accepted**, exit 0, with a warning `the precondition ... is unsatisfiable` |
+| `where 5000 ≤ n` (too narrow) | **accepted**, no warning |
+
+So, for each proof: stop at any `unsatisfiable` warning. Compare each `where` with what the callers really pass, and say it in the report. Plant one bug inside the contract and see it refused. A `where` that you added to get a green line is a change of the task, not a fix.
+
 **Run it.** Clone and build in an empty folder of its own (Rust, 43 s):
 
 ```
@@ -73,3 +84,4 @@ Read about, not run here:
 - LNSym: a symbolic simulator for arm64 in Lean 4, for proofs about results.
 - Islaris: proofs over the official Arm model in Coq, system registers included. A research tool.
 - "From System F to Typed Assembly Language" (Morrisett and others): the idea that contracts on labels come from. `// lint: takes`, `returns` and `clobbers` are the small everyday form of it.
+- https://github.com/stephanj/proof-driven-development: an experiment in Java, Lean and OpenJML that plants one defect at a time and records which check sees it, then attacks the specification itself. `mc race --mutate`, the yardstick note and the contract table above are our own versions of those ideas. Its licence (MITNC-1.1) is not open source: do not copy from it.

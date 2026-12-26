@@ -1,6 +1,6 @@
 ---
 name: machine-code
-version: 1.1.0
+version: 1.2.0
 description: 'Use when the user asks for machine code, assembly, asm, ARM64/AArch64, Apple Silicon or M-series tuning, NEON, SME, AVX, SIMD kernels, "write it in hex", "no compiler", "bare metal speed", "max out my Mac/CPU/machine", the smallest possible binary, hand-optimised hot loops, beating the compiler, or instruction-level latency and throughput on this machine, even if they do not say "skill". Author raw instruction words or 1:1 assembly, check every word, emit Mach-O/ELF/PE directly, and fuzz and race the result against clang -O3. Skip for ordinary C/Rust/Swift work where compiler output is fine, and for reverse engineering existing binaries.'
 author: Sliday
 license: MIT
@@ -36,12 +36,13 @@ You are the author of the instructions. Do not write C in your head and translat
 | | `mc call f.words u8:1,2,3 3` | What does it return? Runs the raw words, 0.06 s |
 | | `mc step f.s --set x0=@b --buf b=u8:1,2,3` | What did each instruction change? |
 | prove | `mc race` | Is it correct, ABI-clean and faster than `clang -O3 -mcpu=native`, and how far from its floor? (A random mix of sizes 0 to 63 is timed by default, branch misses included, and a `tiny` line names each loss at 1 to 8 items. `--dist 0-63:90,4096:10` or `@FILE`: your mix; `--steps`: which size costs a jump; `--md`: table for a README) |
+| | `mc race --mutate` | Would the race see a bug? Breaks one instruction at a time, runs the same fuzz on each copy, names each one that no case runs or notices |
 | | `mc floor f.s` | What is the least this loop can cost, and what limits it? (not an M4: run `mc insn --table` once, 20 s) |
 | ship | `mc build`, `mc emit` | Link and sign, or write the executable with no assembler and no linker |
 | | `mc bind f.s "SIG" --run` | How do I call it from C, Swift, Rust, Zig, Go or Python? Header, object and a program for each, all run on one input |
 | | `mc audit BIN` | What did I ship: size, imports, ISA level, x18, W+X, signature? (`--diff OLD`: what changed) |
 
-**Shortest path for a hot loop:** `mc new kernel`, write the C oracle, `mc rival` it, answer the four `?` lines in the stub, write the body, `./race.sh --no-time` until it passes, then `./race.sh`. On a wrong result the race prints the `mc step` line that replays the failing case: run that before you reread your code. `references/worked-log.md` shows the whole trip once, from 0.5x to 15x.
+**Shortest path for a hot loop:** `mc new kernel`, write the C oracle, `mc rival` it, answer the four `?` lines in the stub, write the body, `./race.sh --no-time` until it passes, `./race.sh --mutate` until no line says NOT RUN, then `./race.sh`. On a wrong result the race prints the `mc step` line that replays the failing case: run that before you reread your code. `references/worked-log.md` shows the whole trip once, from 0.5x to 15x.
 
 **Shortest path for a whole program:** read `references/programs.md`. Register contracts at the top of the file, lint baseline on day one, a test driver against the original before the code, `mc new cli` or `mc new doc` as the start, hostile text through load and save. When it works, sample it and send the hottest routine down the path above: do not skip `mc rival`, `floor` and `race` because the program is large.
 
@@ -79,13 +80,16 @@ Assemble after each routine, not after a thousand lines. Then:
 
 1. `mc words`: zero mismatches.
 2. `mc race`: random inputs, guard pages, callee-saved canaries, then timing with a confidence interval. "Faster" is a claim only when the interval excludes 1. Report ties and losses. A search or a check leaves early on random bytes: race it again on data that runs to the end (`in u8 s[n]=97..122`, or `--gen G.c`), with the hit at each place.
-3. Whole program: give it headless modes written in the same assembly: render to a file and look at the picture, `--bench`, and a live mode that counts real display ticks. Then drive real input through the real window.
-4. Look at a picture of each target, rendered from the exact sources you package. A test that passes says nothing about a file nobody merged.
-5. `mc audit`: no x18 on Darwin, no W+X, ISA level the target has.
+3. `mc race --mutate` before you say "correct" (13 to 84 s for the examples here, on a busy M4 Max). NOT RUN is code the PASS says nothing about: give it a size, a range, `--specials` or `--gen`, or delete it. NOT SEEN is a missing test, an instruction you can delete, or a choice that changes only speed: read each one and know which.
+4. Whole program: give it headless modes written in the same assembly: render to a file and look at the picture, `--bench`, and a live mode that counts real display ticks. Then drive real input through the real window.
+5. Look at a picture of each target, rendered from the exact sources you package. A test that passes says nothing about a file nobody merged.
+6. `mc audit`: no x18 on Darwin, no W+X, ISA level the target has.
 
 A goal with no oracle ("fluid", "soft", "fills the gaps") needs a meter first: turn each rule of the user into a number with a limit, and test each effect in the smallest scene where only it happens. `references/simulation-log.md` assesses one such job, with the 30 variants that were scanned with the wrong experiment.
 
-If a check fails, suspect the checker, the oracle and the code equally, and find out which. A check that has never failed is unproven: plant a bug once.
+If a check fails, suspect the checker, the oracle and the code equally, and find out which. A check that has never failed is unproven: plant a bug once (`--mutate` does it for a kernel).
+
+**The yardstick belongs to the user.** Write the oracle, the signature and its ranges before the kernel. To make a red race green, change the words. If the oracle was wrong or a limit has to move, change it openly: say what, why, and what is no longer checked. The race prints THE YARDSTICK CHANGED when it passes only after such a change; copy that line into the report.
 
 Mistakes that assembled cleanly and were still wrong. Look for these in your own code:
 
@@ -100,7 +104,7 @@ Mistakes that assembled cleanly and were still wrong. Look for these in your own
 - A callee that got one more argument, and a caller nobody told: x1 holds what the last call left (`mc lint`: `stale-arg`).
 - `fcvt h7, s7` then a read of s7, or the reverse: the narrower view is not the value any more (`mc lint`: `half-read`).
 - A base register used as its own scratch: `adrp x9` ... `add x9, x9, x9` (`mc lint`: `lost-base`). The same for a macro that loads a constant into the register that counts your loop.
-- A path that starts above the fuzzed sizes: `mc race` never saw the tail of a loop for 3072 bytes and up, and it was wrong. Give such a path odd lengths of its own: `--n 3073,3085,4099`.
+- A path that no case enters: the tail of a loop for 3072 bytes and up was wrong, and the race passed. `mc race` now adds sizes next to such a constant in the code, but not for a limit it cannot read (from a table, from two registers): `--mutate` names the path, `--n 3073,3085,4099` enters it.
 - A tail that stores 16 bytes past the end of a row: right in each picture until the row is the last one of the buffer.
 - `ccmp` compares with 0 to 31 only, and its flag value is 0 to 15. For a larger constant put it in a register.
 - A count that nobody compared: `write`, `CFStringGetBytes` and others stop early and say so only in x0 (`mc lint`: `dropped-result`). This one destroys user files.
@@ -146,4 +150,4 @@ Tune for the host by default. If the result leaves this machine, ask what it mus
 
 ## 7. Report
 
-For a written report fill `assets/templates/REPORT.md`. State, in this order: what runs and how to start it; measured numbers with chip, OS and rival; what is hand-written words, what is assembly, what the OS supplies; what you did not test. One failed or tied race told plainly is worth more than five adjectives.
+For a written report fill `assets/templates/REPORT.md`. State, in this order: what runs and how to start it; measured numbers with chip, OS and rival; what is hand-written words, what is assembly, what the OS supplies; what you did not test. For each claim name its kind of evidence: proved for all inputs (and under which contract), tested on N cases, measured on this chip, or not checked. A tool that is missing gives "not run", never "passed". One failed or tied race told plainly is worth more than five adjectives.

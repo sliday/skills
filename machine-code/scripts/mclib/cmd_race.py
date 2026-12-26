@@ -1,5 +1,6 @@
 """mc race: is the hand code correct, ABI-clean, and faster than the compiler? One command, one verdict."""
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -9,8 +10,9 @@ import shlex
 import shutil
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
-from . import cmd_words, crt
+from . import cmd_words, crt, mutate
 from .cmd_insn import chip
 from .common import assemble_object, cache_dir, die, disassemble, find_tool, host, need_tool, read_object, sh, _ARM_MARCH
 from .race_c import ARM_TRAMP, DRIVER, X86_TRAMP
@@ -627,12 +629,14 @@ def main(argv):
     p.add_argument("--use", nargs="?", const=True, default=False, metavar="U.c", help="the caller reads every out buffer after each timed call; with --serial the next call waits for it. On by itself for SME code. U.c: your real reader, uint64_t use(const void *p, size_t bytes)")
     p.add_argument("--cold", nargs="?", type=int, const=1024, default=0, metavar="KB", help="one more line per size: the cost of one call after KB of other code and data ran (1024: out of L1, 16384: out of L2 too)")
     p.add_argument("--no-time", action="store_true", help="correctness and ABI only")
+    p.add_argument("--mutate", nargs="?", type=int, const=120, default=0, metavar="SECONDS", help="test the test: break one instruction at a time and run the same fuzz; names each one that no case runs or notices. Correctness only")
     p.add_argument("--must-win", action="store_true", help="exit 1 unless the hand code beats every rival at every size")
     p.add_argument("--json", action="store_true")
     p.add_argument("--report", action="store_true", help="add one line to quote: each size with its 95%% interval")
     p.add_argument("--md", action="store_true", help="print the result as one Markdown table, losses and ties included, for a README")
     o = p.parse_args(argv)
     crt.posix_only("race")
+    o.no_time = o.no_time or bool(o.mutate)
     o.layouts = o.layouts if o.layouts is not None else 4 if o.steps else 15
     o.rounds = o.rounds or (12 if o.steps else 40)
     if o.ecore:
@@ -774,6 +778,9 @@ def main(argv):
                               "read pays to bring it back; a time without that read flatters SME")
         R["use"], R["cold_kb"] = bool(o.use), o.cold
         objs = [objs[0], objs[0]] + objs[1:] + [hobj] * (1 + bool(vs))          # with --vs, a copy of the hand code too: two fast sides need their own noise floor
+        big = big_sizes(hinfo, hstart) if sizes and not o.pin else []
+        fits = lambda n: all(_len(a, {s["name"]: max(s["hi"], n) for s in args if s["size"]}) * TYPES[a["type"]][1] <= 1 << 26 for a in args if a["buf"])
+        big = [n for n in big if (any(a.get("deflt") for a in sizes) or lo <= n <= hi) and fits(n)]
         # driver
         s = crt.sym
         tv = {"tramp": s("mc_tramp"), "save": s("mc_save") }
@@ -788,7 +795,7 @@ def main(argv):
         with open(d + "/t.o", "wb") as f:
             f.write(assemble_object(tr, what="the ABI trampoline"))
         with open(d + "/d.c", "w") as f:
-            f.write(crt.RT + gen(ret, args, impls, o, times + [b for _, b, _ in o.mix]))
+            f.write(crt.RT + gen(ret, args, impls, o, times + big + [b for _, b, _ in o.mix]))
         mac = host()["os"] == "darwin"
 
         def link(job):
@@ -821,7 +828,7 @@ def main(argv):
                ([d + "/%s.o" % x[1:] for x in flat] + ["-Wl,-export_dynamic"] if mac else ["-ldl", "-lm"]), "building the driver")
         L0 = alll.pop(0)
         os.environ["MC_DUMP"] = os.path.join(cache_dir(), "replay-" + o.sym)
-        r = sh([d + "/drv", "fuzz", str(o.seed)] + L0 + [str(o.cases), ",".join(map(str, times)) if sizes else ""], timeout=600)
+        r = sh([d + "/drv", "fuzz", str(o.seed)] + L0 + [str(o.cases), ",".join(map(str, times + big)) if sizes else ""], timeout=600)
         ok = r.returncode == 0 and "OKFUZZ" in r.stdout
         F, ctx = ([], []) if ok else explain(r.stdout, hinfo, hstart)
         if ok:
@@ -834,6 +841,12 @@ def main(argv):
                  repro=repro(o.asm, o.sym, args, ctx) if F else None)
         if F and any(k in ("sig", "harness") for k, _ in F):
             R["setup_error"] = True
+        if big and not F:
+            R["big"] = big
+        spec_change(R, o, hinfo["text"])
+        if o.mutate and not F:
+            mutate.run(o, R, d, hinfo, hstart, hsym, L0, [cc] + crt.cc_flags() + [d + "/d.o", d + "/t.o"] + ([d + "/gen.o"] if o.gen else []) + ([d + "/use.o"] if isinstance(o.use, str) else []) +
+                       ([d + "/%s.o" % x[1:] for x in L0[:-1]] if mac else []), times + big if sizes else [], explain, host()["arch"] == "arm64" and enters_sme(hinfo["text"]))
         if isf and any(k == "result" for k, _ in F) and not o.tol:
             R["notes"].append("floats compare bit for bit. If the hand code reorders a reduction on purpose, pass --tol 1e-5")
         if cut:
@@ -899,6 +912,56 @@ def main(argv):
     if R.get("setup_error"):
         return 2
     return 1 if F or (o.must_win and not R["won"]) else 0
+
+
+def big_sizes(h, start):
+    """Sizes past the fuzzed 1024 next to constants in the code: a path for 3072 bytes and up needs cases of its own, odd tails included."""
+    end = min([v for n, v in h["syms"].items() if v > start and n in h["globals"]] or [len(h["text"])])
+    c = set()
+    for _, _, t in disassemble(h["text"][start:end], host()["arch"]):
+        m = re.match(r"(?:cmp|subs|mov)\b.*?#?(0x[0-9a-f]+|\d+)(, lsl #12)?(?:\s*(?://|;|#).*)?$", t)
+        if m:
+            v = int(m.group(1), 0) << (12 if m.group(2) else 0)
+            if 1024 < v <= 1 << 20:
+                c.add(v)
+    return sorted({n for v in sorted(c)[:6] for n in (v - 1, v, v + 1, v + 29, 2 * v + 13)})
+
+
+def spec_change(R, o, text):
+    """A race that failed and now passes with another reference or looser limits: say so, a green line must not hide it."""
+    def digest(p):
+        with open(p, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:10]
+    now = {"reference": digest(o.ref), "--sig": o.sig, "--tol": o.tol, "--atol": o.atol, "--gen": digest(o.gen) if o.gen else None, "--gen-exact": o.gen_exact,
+           "--specials": o.specials, "--alias": "=".join(o.alias) or None, "--cases": o.cases, "--cflags": o.cflags, "--n": o.n, "--dist": o.dist}
+    key, path = os.path.abspath(o.asm) + "\0" + o.sym, os.path.join(cache_dir(), "race-spec.json")
+    try:
+        with open(path) as f:
+            H = json.load(f)
+    except (OSError, ValueError):
+        H = {}
+    old, code = H.get(key), hashlib.sha256(text).hexdigest()[:10]
+    if old and time.time() - old["time"] > 86400:
+        old = None
+    if not R["ok"]:
+        if old or R.get("setup_error"):
+            return
+        H[key] = {"spec": now, "code": code, "time": time.time()}
+    elif not old:
+        return
+    else:
+        diff = [k + ("" if k in ("reference", "--gen") else ": %s -> %s" % (old["spec"].get(k), v)) for k, v in now.items() if v != old["spec"].get(k)]
+        if diff:
+            R["notes"].append("THE YARDSTICK CHANGED since this race failed: %s. %s Put the change and its reason in the report" % (
+                "; ".join(diff), "The code is the same, so nothing in it was fixed." if code == old["code"] else "Run it once with the old one too."))
+            return
+        del H[key]
+    for k in list(H)[:-300]:
+        del H[k]
+    tmp = "%s.%d" % (path, os.getpid())
+    with open(tmp, "w") as f:
+        json.dump(H, f)
+    os.replace(tmp, path)
 
 
 def enters_sme(text):
@@ -1051,6 +1114,8 @@ def show(R):
         if R.get("repro"):
             print("  watch it fail: " + R["repro"])
         print("  not timed: wrong code has no speed")
+    if R.get("mutate"):
+        mutate.show(R["mutate"])
     if "steps" in R:
         show_steps(R)
     for t in R["timing"] if "steps" not in R else []:
