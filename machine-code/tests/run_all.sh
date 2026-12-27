@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every suite, one line each. Logs of failed suites are printed.
 # Suites that measure no time run together, then the timing ones one at a time: those want an idle machine.
-# run_all.sh quick: only the first group (about half a minute).
+# run_all.sh quick: only the first group (one to two minutes on a busy Mac).
 cd "$(dirname "$0")" || exit 2
 free=" test_b.sh test_c.sh test_d.sh test_docs.sh test_idioms.sh test_idioms_x86.sh test_lint.sh test_mutate.sh test_step.sh "
 d=$(mktemp -d); bad=0
