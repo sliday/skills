@@ -3,7 +3,7 @@
 # Suites that measure no time run together, then the timing ones one at a time: those want an idle machine.
 # run_all.sh quick: only the first group (about half a minute).
 cd "$(dirname "$0")" || exit 2
-free=" test_b.sh test_c.sh test_d.sh test_docs.sh test_idioms.sh test_idioms_x86.sh test_lint.sh test_step.sh "
+free=" test_b.sh test_c.sh test_d.sh test_docs.sh test_idioms.sh test_idioms_x86.sh test_lint.sh test_mutate.sh test_step.sh "
 d=$(mktemp -d); bad=0
 run() { sh -c "\"./$1\"" > "$d/$1" 2>&1 || { [ ! -x "$1" ] && sh "$1" > "$d/$1" 2>&1; }; echo $? > "$d/$1.rc"; }
 show() {
