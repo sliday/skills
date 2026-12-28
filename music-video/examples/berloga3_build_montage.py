@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """build_montage.py inserts.json -> berloga3/docs/montage.json
-Two beat-cut montages (Stas: "нарезка ближе к концу, по нарастанию громкости"; "крупный, средний, дальний + перебивка").
+Two beat-cut montages (near the end, cut to the rising loudness; close, medium and wide shots plus a detail insert).
 Cuts reuse installed plates: shots (c34, c35, c36, c21, c37, c40), borrowed v1 clips (m_b26, m_b29, m_b37), the old frontal c21 (m_c21old)
 and the detail inserts (i_*), each played at offset + t*k. Insert windows come from the insert workflow's verified best_window."""
 import json, os, sys
@@ -22,24 +22,24 @@ def ins(cid, t0, t1, iid, why, fx):
     return cut(cid, t0, t1, iid, off, "detail", why, fx, k)
 
 M1 = [  # 151.32-168.46: "Что ни баба, то вдова, что ни день, то идёт война, кровавая хохлома, лень, ливень, дорога без конца" (−24 → −19 dB)
-    cut("m1_01", 151.32, 153.30, "i_scarves", 0.2, "wide", "Что ни баба, то вдова: black headscarves tear off a washing line and fly over the burning village like crows (Stas: the widow image was too direct); framed as a memorial portrait", overlay="memorial"),
+    cut("m1_01", 151.32, 153.30, "i_scarves", 0.2, "wide", "Что ни баба, то вдова: black headscarves tear off a washing line and fly over the burning village like crows (a literal widow was too direct); framed as a memorial portrait", overlay="memorial"),
     cut("m1_02", 153.30, 154.20, "m_b29", 2.0, "wide", "то вдова: v1 bonfire valley", fx="c36", overlay="memorial"),
     ins("m1_03", 154.20, 154.96, "i_eye", "detail: the father's green eye", "c35"),
     cut("m1_04", 154.96, 156.94, "c35", 0.0, "medium", "Что ни день: the trike passes the firing mortars"),
-    cut("m1_05", 156.94, 157.85, "i_mortars", 0.15, "low", "detail: a row of six top-mortars fires down the line (Stas: a row, shake the camera)", k=1.2, shake=1.0),
+    cut("m1_05", 156.94, 157.85, "i_mortars", 0.15, "low", "detail: a row of six top-mortars fires down the line (a row, with camera shake)", k=1.2, shake=1.0),
     ins("m1_06", 157.85, 158.58, "i_spout", "detail: the samovar spout spits Khokhloma", "c35"),
     cut("m1_07", 158.58, 160.57, "c36", 0.5, "wide", "Кровавая хохлома (v1 b34)"),
     cut("m1_08", 160.57, 161.50, "c21", 1.0, "high", "the flamethrower from above"),
     ins("m1_09", 161.50, 162.34, "i_dome", "detail: an onion dome catches fire", "c36"),
     cut("m1_10", 162.34, 163.31, "m_b26", 1.0, "medium", "Лень: v1 cat walking backwards through the fire", fx="c36"),
     ins("m1_11", 163.31, 164.21, "i_cat", "ливень: the cat's yawn", "c36"),
-    cut("m1_12", 164.21, 165.12, "c38", 0.2, "medium", "ливень: the cub strums awake in the mud (c38 before he falls asleep, Stas 2:49)"),
+    cut("m1_12", 164.21, 165.12, "c38", 0.2, "medium", "ливень: the cub strums awake in the mud (c38 before he falls asleep, 2:49)"),
     ins("m1_13", 165.12, 165.56, "i_wheel", "detail: the wheel in the mud (one beat)", "c37"),
     cut("m1_14", 165.56, 169.53, "c37", 0.2, "wide", "Дорога без конца: the trike crawls away down the endless road"),
 ]
 K40 = 0.925  # c40 plays in real time under the dream flashes, so the sleep keeps progressing
 M2 = [  # 175.52-186.0: the loud outro; the drunk sleep with dream flashes; c40 only until the moth enters (it grows huge and warps after ~2 s)
-    cut("m2_01", 175.52, 176.81, "m_b37", 1.5, "detail", "усталые игрушки спят: v1 bottle rolls to the sleeping paw, lit red by the fires (Stas)", fx="firelit"),
+    cut("m2_01", 175.52, 176.81, "m_b37", 1.5, "detail", "усталые игрушки спят: v1 bottle rolls to the sleeping paw, lit red by the fires", fx="firelit"),
     cut("m2_02", 176.81, 178.68, "c40", 0.0, "high", "Лень, ливень, лень: the sleepers, first snow", k=0.95),
     cut("m2_03", 178.68, 179.58, "m_c21old", 2.0, "medium", "dream flash: the flamethrower", fx="c21"),
     ins("m2_04", 179.58, 180.49, "i_bloody", "dream flash: кровавая хохлома (BERLOGA 2 c36 restyled in oil)", "c36"),
@@ -55,22 +55,22 @@ M0 = [  # opening: hide the c02/c04 lighting change and the 0.2 s sit-up jump in
     ins("o_03", 10.2, 11.0, "i_wakeeye", "detail: the mother's eye snaps open green", "c04"),
     cut("o_04", 11.0, 15.7, "c04", 2.45, "medium", "upright like zombies, the hats go on", k=0.872),
 ]
-M14 = [  # c14 campfire (Stas: 0:56/0:57 too similar to c13, the bottle pops in, the squirrels must not enjoy it, the cub had one leg)
+M14 = [  # c14 campfire (review: 0:56/0:57 too similar to c13, the bottle pops in, the squirrels must not enjoy it, the cub had one leg)
     cut("p_01", 56.3, 58.6, "c14deer", 0.2, "over_shoulder", "Лень: over the deer's shoulder, the bears belch and laugh by the fire"),
     ins("p_02", 58.6, 60.0, "i_deer", "detail: the deer watches", "c14"),
     cut("p_03", 60.0, 62.0, "c14", 3.6, "wide", "the father smokes by the fire (plate ends before the bottle pops into his paw at ~6 s)"),
     ins("p_04", 62.0, 65.52, "i_hide", "the animals hide behind a trunk while the bears smash a bottle and kick the fire", "c14"),
 ]
-M39 = [  # peak, "Усталые игрушки спят" (Stas): colossal King Kong bears up to the clouds, intercut with a fire storm; replaces the slump into sleep
+M39 = [  # peak, "Усталые игрушки спят": colossal King Kong bears up to the clouds, intercut with a fire storm; replaces the slump into sleep
     cut("u_01", 172.34, 173.71, "i_colossus_a", 0.71, "worms_eye", "the bears tower into the clouds and smash the land; impact on the 172.78 s beat", shake=1.0),
     cut("u_02", 173.71, 174.61, "i_firestorm", 0.5, "extreme_wide", "a fire storm: a Khokhloma whirlwind swallows the land", shake=0.4),
     cut("u_03", 174.61, 175.52, "i_colossus_b", 0.35, "worms_eye", "a giant paw comes down out of the clouds; crush on the 175.08 s beat, then Khokhloma fire columns shoot up (plate 0.35-1.31 s; later it morphs into the fire-storm reference)", k=1.05, shake=1.0),
 ]
-M38 = [  # "На дальней станции сойду, где эта улица" (Stas 2:48-2:53): far away, then suddenly smashing
-    cut("t_01", 169.53, 170.99, "i_far", 1.6, "close", "the lantern swings; far down the dirt road a light like the bears' trike: cut the moment it becomes recognisable as the armoured train (plate 1.6-3.0 s, Stas)"),
+M38 = [  # "На дальней станции сойду, где эта улица" (2:48-2:53): far away, then suddenly smashing
+    cut("t_01", 169.53, 170.99, "i_far", 1.6, "close", "the lantern swings; far down the dirt road a light like the bears' trike: cut the moment it becomes recognisable as the armoured train (plate 1.6-3.0 s)"),
     cut("t_02", 170.99, 172.34, "i_ram2", 0.0, "low", "on the stressed word 'улица': the same train, on the trike's knobby tyres, swerves off the road INTO the station and smashes it", shake=1.0),
 ]
-M18 = [  # "Лей, ливень, лей" (Stas 1:17-1:19): rain from below, then the giant reveal
+M18 = [  # "Лей, ливень, лей" (1:17-1:19): rain from below, then the giant reveal
     ins("s_01", 76.53, 78.68, "i_rain", "worm's-eye: dense rain pours from the clouds", "c18"),
     cut("s_02", 78.68, 80.25, "c18", 2.95, "wide", "the pull-back ends on the giants among the village", k=1.2),
 ]
