@@ -281,6 +281,9 @@ static void where(void) {
   for (int i = 0; i < NB; i++) printf("buf %s %llx %zu %d\n", B[i].name, (unsigned long long)(uintptr_t)R[i].p, R[i].bytes, B[i].esz);
 }
 static void onsig(int s, siginfo_t *si, void *uc_) {
+#if SME
+  __asm__ volatile(".inst 0xd503467f");         /* smstop: a crash in streaming mode, and the NEON in printf would crash again, for ever */
+#endif
   ucontext_t *uc = uc_; u64 pc = 0; int wr = -1;
 #if defined __APPLE__ && defined __aarch64__
   pc = uc->uc_mcontext->__ss.__pc; wr = (uc->uc_mcontext->__es.__esr >> 6) & 1;
@@ -337,7 +340,11 @@ void gen(unsigned char *, size_t, u64);
 static void fill(int b, char *dst, size_t bytes, int pat) {
   if (b == GENB && bytes && (GENX || intime || rnd() % 4)) {          /* --gen: structured input, in fuzz often with one planted fault */
     gen((unsigned char *)dst, bytes, rnd());
-    if (!GENX && !intime && rnd() % 2) dst[rnd() % bytes] ^= 1 << rnd() % 8;
+    if (!GENX && !intime && rnd() % 2) {
+      size_t at = rnd() % bytes; int edge = rnd() % 4;                 /* half of them on the first or last byte of a 64-byte block: a stride one off skips only those */
+      if (edge == 0) at &= ~(size_t)63; else if (edge == 1 && (at | 63) < bytes) at |= 63;
+      dst[at] ^= 1 << rnd() % 8;
+    }
     return;
   }
   size_t n = bytes / B[b].esz; int e = B[b].esz, prev = -1;
@@ -448,6 +455,7 @@ static void dump(int b) {             /* inputs too long to print, whole, for `m
   FILE *f = fopen(path, "wb"); if (!f) return;
   int ok = fwrite(R[b].in, 1, R[b].bytes, f) == R[b].bytes; if (!fclose(f) && ok) printf("dump %s %s\n", B[b].name, path);
 }
+static int limit = 10;                /* seconds for one case; MC_ALARM: `mc race --mutate` makes many loops that never end */
 static int onecase(void) {
   derive(0);
   for (int b = 0; b < NB; b++) {
@@ -461,7 +469,7 @@ static int onecase(void) {
     R[ADST].p = R[ASRC].p; memcpy(R[ADST].in, R[ASRC].in, R[ASRC].bytes);
   }
   for (int i = 0; i < NS; i++) scalar(i, pattern);
-  alarm(10);
+  alarm(limit);
   u64 want = rcut(run(0, 1));
   if (abi(&t)) { printf("HARNESS the reference breaks the ABI check\n"); where(); return 4; }
   for (int b = 0; b < NB; b++) {
@@ -690,6 +698,7 @@ int main(int argc, char **argv) {     /* mode lib0 .. libN args */
   struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = onsig; sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
   int sg[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGALRM}; for (int i = 0; i < 6; i++) sigaction(sg[i], &sa, 0);
   char **a = argv + 3 + NI;
+  if (getenv("MC_ALARM")) limit = atoi(getenv("MC_ALARM"));
   if (!strcmp(argv[1], "fuzz")) { int r = fuzz(strtoull(a[0], 0, 0), a[1]); return r; }
   mc_init();
   for (char *q = strtok(a[0], ","); q; q = strtok(0, ",")) { int r = timing(atoll(q), atoi(a[1]), atof(a[2])); if (r) return r; }

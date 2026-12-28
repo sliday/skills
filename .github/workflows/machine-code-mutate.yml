@@ -1,0 +1,25 @@
+# mc race --mutate end to end on a real x86-64 Linux machine: development happens on arm64 Macs.
+name: machine-code mutate (x86-64 Linux)
+on:
+  pull_request:
+    paths: ["machine-code/**", ".github/workflows/machine-code-mutate.yml"]
+  push:
+    branches: [main]
+    paths: ["machine-code/**", ".github/workflows/machine-code-mutate.yml"]
+permissions:
+  contents: read
+jobs:
+  mutate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: test "$(uname -m)" = x86_64 && clang --version && python3 --version
+      - name: tests/test_mutate.sh (a SKIP is a failure here)
+        shell: bash
+        run: |
+          set -o pipefail
+          ./machine-code/tests/test_mutate.sh 2>&1 | tee log
+          ! grep -q '^SKIP' log
